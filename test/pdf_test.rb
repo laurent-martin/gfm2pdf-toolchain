@@ -59,6 +59,18 @@ class PdfTest < Minitest::Test
     end
   end
 
+  # PowerShell: Typst has no syntax for it, the one of typst/syntaxes/ is loaded without warning
+  def test_typst_powershell
+    require_command('typst')
+    with_fixtures do |dir|
+      md = dir / 'powershell.md'
+      md.write("# PowerShell\n\n## Code\n\n```powershell\n# Comment\nGet-Content -Path \"$env:ProgramFiles\\x\" | Select-String 'y'\n```\n")
+      pdf = dir / 'out/powershell.pdf'
+      Gfm2Pdf.markdown_to_pdf(md: md, pdf: pdf, engine: 'typst', mode: 'check')
+      assert_includes(pdf_text(pdf), 'Get-Content -Path')
+    end
+  end
+
   def test_typst_is_reproducible
     require_command('typst')
     check_pdf('typst') do |dir, pdf|

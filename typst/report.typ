@@ -4,8 +4,11 @@
 // Inputs (typst compile --input):
 // - `emoji-font`: font for characters missing in the main fonts, e.g. 🔑
 // - `cover`: absolute path of the cover.typ of a theme, see README.md
+// - `syntaxes`: absolute paths of .sublime-syntax files, separated by commas, for code block languages that Typst
+//   does not know, e.g. PowerShell (typst/syntaxes/)
 
 #let emoji-font = sys.inputs.at("emoji-font", default: "Noto Color Emoji")
+#let raw-syntaxes = sys.inputs.at("syntaxes", default: "").split(",").filter(path => path != "")
 
 // Definitions of the cover.typ of the theme, all optional, see README.md. Its images are relative to its folder.
 #let theme = if "cover" in sys.inputs {
@@ -83,12 +86,14 @@
   show link: it => text(fill: if type(it.dest) == str { blue } else { rgb("#800000") }, it)
 
   // Code
+  set raw(syntaxes: raw-syntaxes) if raw-syntaxes.len() > 0
   show raw: set text(font: codefont + (emoji-font,), size: 1.12em)
   show raw.where(block: false): it => highlight(fill: luma(222), top-edge: "ascender", bottom-edge: "descender", it)
   // Inline code breaks only after separators (as latex/code_break.lua), not after hyphens:
   // each segment is an unbreakable box, so no invisible character is added to the text
   show raw.where(block: false): it => { show regex("[^\s/=,.:_;&?|]+[/=,.:_;&?|]*|[/=,.:_;&?|]+"): box; it }
-  show raw.where(block: true): it => block(width: 100%, fill: luma(235), inset: 6pt, radius: 2pt, breakable: true, context {
+  // A short code block stays on one page: a command copied from the PDF does not include the page break
+  show raw.where(block: true): it => block(width: 100%, fill: luma(235), inset: 6pt, radius: 2pt, breakable: it.lines.len() > 20, context {
     // each line is a paragraph: same space between them as between the lines of a paragraph
     set par(spacing: par.leading)
     for line in it.lines { code-line(line.body) }

@@ -23,6 +23,11 @@ Released: [Place date of release here]
   formula), an installed Chrome, Chromium, Edge or Brave is used.
 - Themes: a background for the last page, other than the one of the cover (`\gfmlastbackground`, `last-background`),
   and the text of the cover page, e.g. left aligned (`\maketitle`, `cover-text`).
+- PDF with Typst: PowerShell code blocks (` ```powershell `, `ps1`, `pwsh`) are highlighted, as with LaTeX: Typst
+  has no PowerShell syntax, `typst/syntaxes/powershell.sublime-syntax` gives one.
+- Code blocks ` ```shell ` are highlighted as Bash, as on GitHub, in PDF (LaTeX and Typst) and HTML.
+- PDF with Typst: a code block of up to 20 lines is not split across two pages, so that a command copied from the
+  PDF does not include the page break.
 
 ### Changed
 

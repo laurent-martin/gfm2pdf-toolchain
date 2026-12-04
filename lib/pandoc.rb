@@ -527,8 +527,10 @@ module Gfm2Pdf
     # Typst resolves image paths relative to the Typst file: it is next to the Markdown file
     typ = md.dirname / ".tmp.#{md.basename('.md')}.typ"
     run('pandoc', "--variable=template:#{ROOT / 'typst/report.typ'}", *args, "--output=#{typ}", source)
-    # Inputs of the template, the cover of the theme is imported by it; caller may add extra inputs
-    inputs = {'emoji-font' => emoji_font, 'cover' => theme_file(theme, 'cover.typ')}.merge(inputs).compact
+    # Inputs of the template, the cover of the theme is imported by it; caller may add extra inputs.
+    # Syntaxes: code block languages that Typst does not know, e.g. PowerShell
+    syntaxes = (ROOT / 'typst/syntaxes').glob('*.sublime-syntax').sort.join(',')
+    inputs = {'emoji-font' => emoji_font, 'cover' => theme_file(theme, 'cover.typ'), 'syntaxes' => syntaxes}.merge(inputs).compact
     # Root `/`: the template, the theme and the images are in different folders
     command = ['typst', 'compile', '--root', '/', '--creation-timestamp', time.to_i, *inputs.flat_map { |name, value| ['--input', "#{name}=#{value}"] }, typ, pdf]
     return run(*command) unless args.include?('--fail-if-warnings')

@@ -209,6 +209,13 @@ class FiltersTest < Minitest::Test
     assert_includes(html, 'See <a href="#fig-1-1">Figure 1</a>.')
   end
 
+  # Code block language that the highlighters do not know: `shell` is highlighted as Bash
+  def test_code_language_alias
+    markdown = "```shell\necho x\n```\n"
+    assert_includes(pandoc(markdown, 'typst', 'typst'), "```bash\necho x\n```")
+    assert_includes(pandoc(markdown, 'latex', 'latex'), '\BuiltInTok{echo}\NormalTok{ x}')
+  end
+
   def test_table_auto_typst
     typst = pandoc(WIDE_TABLE, 'typst', 'typst')
     assert_includes(typst, 'columns: 3,')

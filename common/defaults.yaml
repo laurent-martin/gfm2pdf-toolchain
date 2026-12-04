@@ -16,3 +16,4 @@ filters:
   - ${.}/break_replace.lua
   - ${.}/pdf_instead_of_svg.lua
   - ${.}/figure_caption.lua
+  - ${.}/code_language.lua

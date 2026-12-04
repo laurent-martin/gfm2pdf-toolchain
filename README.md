@@ -109,6 +109,7 @@ Variables of `pandoc.mak` start with `GFM2PDF_`, so that they do not change the 
 | Table column widths | from content, by `latex/table_widths.lua` | from content, by `typst` |
 | Line breaks in inline code | `latex/code_break.lua` | Typst show rule |
 | Long lines in code blocks | wrapped, continuation lines indented with `↪` | same |
+| Syntax highlighting of code blocks | by `pandoc` (skylighting) | by `typst`, PowerShell by `typst/syntaxes/` |
 | SVG images | converted by `inkscape` | native |
 | draw.io diagrams (`drawio.mak`) | PDF exported by draw.io | same |
 | Mermaid diagrams | PDF rendered by `mmdc` | same |
@@ -262,6 +263,8 @@ Example of a theme, with images at the top and bottom of the cover and last page
 - Inline code breaks at the end of a line only after separators (`/`, `=`, `,`, `.`, `_`, ...), not after hyphens:
   `--transfer=direct` never breaks after `--`.
 - Short (MultiMarkdown) subscripts are disabled: `~600 ms` or `~/.ssh` stay as typed, `H~2~O` is still a subscript.
+- Code blocks are highlighted by the language of their fence, e.g. ` ```powershell `. `shell` is highlighted as `bash`,
+  as on GitHub (`common/code_language.lua`).
 
 ### Tables
 
@@ -390,8 +393,8 @@ Requirements use the [RubyGems syntax](https://guides.rubygems.org/patterns/#dec
 
 | Folder | Content |
 | --- | --- |
-| `common/` | `pandoc` defaults and Lua filters for all outputs: admonitions, line breaks in tables, PDF instead of SVG, figure captions |
-| `typst/` | PDF with Typst: template (`report.typ`), admonition boxes, table widths |
+| `common/` | `pandoc` defaults and Lua filters for all outputs: admonitions, line breaks in tables, PDF instead of SVG, figure captions, code block languages |
+| `typst/` | PDF with Typst: template (`report.typ`), admonition boxes, table widths, syntaxes of code block languages that Typst does not know (`syntaxes/`) |
 | `latex/` | PDF with LuaLaTeX: LaTeX header and last page, table widths, line breaks in inline code |
 | `html/` | HTML: style of admonition boxes |
 | `lib/` | `pandoc.rb`: conversions, `drawio.rb`: export of draw.io diagrams |
