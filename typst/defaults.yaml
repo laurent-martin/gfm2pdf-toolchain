@@ -1,6 +1,6 @@
 # Pandoc options for PDF with Typst, see https://pandoc.org/MANUAL.html
-# pandoc writes Typst source, then lib/pandoc.rb compiles it with `typst compile`.
-# The template (report.typ) is set by lib/pandoc.rb: `${.}` is not expanded in variables.
+# pandoc writes Typst source, then lib/gfm2pdf.rb compiles it with `typst compile`.
+# The template (report.typ) is set by lib/gfm2pdf.rb: `${.}` is not expanded in variables.
 to: typst
 standalone: true
 syntax-highlighting: idiomatic

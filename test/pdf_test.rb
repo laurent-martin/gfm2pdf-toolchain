@@ -100,7 +100,7 @@ class PdfTest < Minitest::Test
   end
 
   # Symbol missing in the main font and in the emoji font, in text and in code: shown with a fallback font, not dropped.
-  # LaTeX: the fallback fonts of TeX Live set by lib/pandoc.rb, Typst: its own fallback to any font that has it.
+  # LaTeX: the fallback fonts of TeX Live set by lib/gfm2pdf.rb, Typst: its own fallback to any font that has it.
   def check_symbol_fallback(engine)
     with_fixtures do |dir|
       md = dir / 'symbol.md'
@@ -236,13 +236,13 @@ class PdfTest < Minitest::Test
       # modes check and fix: also the documents up to date
       out, status = make.call('-n', 'GFM2PDF_MODE=check')
       assert(status.success?, out)
-      assert_match(%r{^GFM2PDF_ENGINE=latex GFM2PDF_THEME= GFM2PDF_THEME_PATH= GFM2PDF_MODE=check ruby \S+/lib/pandoc.rb pdf sample.md sample.pdf$}, out)
+      assert_match(%r{^GFM2PDF_ENGINE=latex GFM2PDF_THEME= GFM2PDF_THEME_PATH= GFM2PDF_MODE=check ruby \S+/exe/gfm2pdf pdf sample.md sample.pdf$}, out)
       # engine per target
       FileUtils.cp(dir / 'sample.md', dir / 'other.md')
       out, status = make.call('-n', 'other.pdf')
       assert(status.success?, out)
-      assert_match(%r{^GFM2PDF_ENGINE=typst GFM2PDF_THEME= GFM2PDF_THEME_PATH= GFM2PDF_MODE=build ruby \S+/lib/pandoc.rb pdf other.md other.pdf$}, out)
-      # theme: given to pandoc.rb, its files are dependencies
+      assert_match(%r{^GFM2PDF_ENGINE=typst GFM2PDF_THEME= GFM2PDF_THEME_PATH= GFM2PDF_MODE=build ruby \S+/exe/gfm2pdf pdf other.md other.pdf$}, out)
+      # theme: given to gfm2pdf, its files are dependencies
       out, status = make.call('-n', 'other.pdf', 'GFM2PDF_THEME=theme')
       assert(status.success?, out)
       assert_match(/^GFM2PDF_ENGINE=typst GFM2PDF_THEME=theme GFM2PDF_THEME_PATH= GFM2PDF_MODE=build ruby /, out)

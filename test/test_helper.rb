@@ -4,7 +4,7 @@ require 'minitest/autorun'
 require 'open3'
 require 'pathname'
 require 'tmpdir'
-require_relative '../lib/pandoc'
+require_relative '../lib/gfm2pdf'
 
 Gfm2Pdf.log.level = ENV.fetch('GFM2PDF_LOG_LEVEL', 'warn')
 # Tests give the theme and the mode explicitly, not the ones of the environment
@@ -26,6 +26,15 @@ module TestHelper
     'no alt text'    => "![](x.png)\n\n*Figure 1: Manual caption*\n",
     'in a list'      => "- item\n\n  ![Alt text](x.png)\n\n  *Figure 1: Manual caption*\n"
   }.freeze
+
+  # Run the command line of the toolchain, as from a clone: `ruby <clone>/exe/gfm2pdf`
+  # @param args  [Array<String>]      Arguments
+  # @param env   [Hash<String,String>] Env vars to add
+  # @param chdir [Pathname]           Folder where it runs
+  # @return [Array(String, String, Process::Status)] Standard output, standard error, status
+  def gfm2pdf(*args, env: {}, chdir: FIXTURES)
+    Open3.capture3(env, 'ruby', (ROOT / 'exe/gfm2pdf').to_s, *args, chdir: chdir.to_s)
+  end
 
   # Convert Markdown with the pandoc defaults of the toolchain
   # @param markdown [String] Markdown text

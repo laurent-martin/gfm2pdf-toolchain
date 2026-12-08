@@ -1,4 +1,8 @@
-# Temporary files of lib/pandoc.rb, if interrupted
+# Temporary files of lib/gfm2pdf.rb, if interrupted
 .tmp.*
 svg-inkscape/
 /.vscode
+# Gem built by rake gem:build
+/pkg/
+# Library: the versions of the dependencies are the ones of the project that uses it
+/Gemfile.lock

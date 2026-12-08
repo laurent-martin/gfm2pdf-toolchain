@@ -1,8 +1,8 @@
-#!/usr/bin/env ruby
 # frozen_string_literal: true
 
 # Export the tabs of a draw.io file as images: one image per tab, next to the file, named after the tab.
-# Make rules using it: drawio.mak. Loads with or without lib/pandoc.rb.
+# Command line: `gfm2pdf drawio` (exe/gfm2pdf), make rules: drawio.mak. Loads alone (`require 'gfm2pdf/drawio'`), or
+# with gfm2pdf.rb.
 
 require 'open3'
 require 'pathname'
@@ -84,31 +84,5 @@ module Gfm2Pdf
       image.write(image.read.sub(SVG_TEXT_WARNING, '')) if image.extname.eql?('.svg')
       true
     end
-  end
-end
-
-if $PROGRAM_NAME == __FILE__
-  usage = <<~TEXT
-    Usage:
-      drawio.rb list <file.drawio> <format>             print the image paths, e.g. images/topology.svg
-      drawio.rb export <file.drawio> <image> [options]  export the tab named like the image, in the format of its
-                                                        extension; options go to the draw.io CLI, e.g. --scale 2;
-                                                        a PDF is cropped to the diagram
-
-    Env var GFM2PDF_DRAWIO: draw.io desktop executable (default: the one installed, or drawio in the PATH)
-  TEXT
-  command, *args = ARGV
-  begin
-    case command
-    when 'list' then args.length.eql?(2) ? puts(Gfm2Pdf::Drawio.images(args[0], args[1])) : abort(usage)
-    when 'export'
-      abort(usage) if args.length < 2
-      # make decides whether the image is up to date
-      Gfm2Pdf::Drawio.export(args[0], args[1], args[2..], force: true)
-      puts("#{args[0]} -> #{args[1]}")
-    else abort(usage)
-    end
-  rescue StandardError => e
-    abort(e.message)
   end
 end

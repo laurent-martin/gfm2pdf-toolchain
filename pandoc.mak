@@ -14,7 +14,7 @@
 # Defines GFM2PDF_VERSION: version of the toolchain.
 # Variables of this file start with GFM2PDF_, so that they do not change the ones of the including Makefile.
 GFM2PDF_MAK_DIR := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
-GFM2PDF_GENERATOR := ruby $(GFM2PDF_MAK_DIR)lib/pandoc.rb
+GFM2PDF_GENERATOR := ruby $(GFM2PDF_MAK_DIR)exe/gfm2pdf
 GFM2PDF_VERSION := $(shell cat $(GFM2PDF_MAK_DIR)VERSION)
 ifneq ($(GFM2PDF_VERSION_REQUIRED),)
 # Error message of the check, if any

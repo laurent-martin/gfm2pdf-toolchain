@@ -7,7 +7,7 @@
 # Defines DRAWIO_IMAGES (one image per tab, next to the drawio file, named after the tab) and the target `diagrams`.
 # For SVG, DRAWIO_IMAGES also has a PDF of each tab, used instead of the SVG in PDF documents.
 DIR_DRAWIO_MAK := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
-DRAWIO_TOOL := ruby $(DIR_DRAWIO_MAK)lib/drawio.rb
+DRAWIO_TOOL := ruby $(DIR_DRAWIO_MAK)exe/gfm2pdf drawio
 DRAWIO_FORMAT ?= svg
 DRAWIO_OPTIONS ?= --scale 2
 DRAWIO_IMAGES := $(shell $(DRAWIO_TOOL) list $(DRAWIO_FILE) $(DRAWIO_FORMAT))

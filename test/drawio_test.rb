@@ -1,14 +1,14 @@
 # frozen_string_literal: true
 
 require_relative 'test_helper'
-require_relative '../lib/drawio'
+require_relative '../lib/gfm2pdf/drawio'
 
-# lib/drawio.rb, without draw.io desktop
+# lib/gfm2pdf/drawio.rb and `gfm2pdf drawio`, without draw.io desktop
 class DrawioTest < Minitest::Test
   include TestHelper
 
   def drawio(*args, chdir: FIXTURES)
-    Open3.capture3('ruby', (ROOT / 'lib/drawio.rb').to_s, *args, chdir: chdir.to_s)
+    gfm2pdf('drawio', *args, chdir: chdir)
   end
 
   def test_list_images_named_after_tabs
@@ -36,9 +36,9 @@ class DrawioTest < Minitest::Test
     assert_equal('<svg><g/></svg>', svg.sub(Gfm2Pdf::Drawio::SVG_TEXT_WARNING, ''))
   end
 
-  # Loads without lib/pandoc.rb, its script uses only the module
+  # Loads without lib/gfm2pdf.rb
   def test_standalone
-    out, err, status = Open3.capture3('ruby', '-e', "require '#{ROOT / 'lib/drawio'}'; p Gfm2Pdf::Drawio.tabs(ARGV[0]); p defined?(tab_names)", (FIXTURES / 'diagrams.drawio').to_s)
+    out, err, status = Open3.capture3('ruby', '-I', (ROOT / 'lib').to_s, '-e', "require 'gfm2pdf/drawio'; p Gfm2Pdf::Drawio.tabs(ARGV[0]); p defined?(Gfm2Pdf::ROOT)", (FIXTURES / 'diagrams.drawio').to_s)
     assert(status.success?, err)
     assert_equal(%(["topology", "flow"]\nnil\n), out)
   end
@@ -129,7 +129,7 @@ class DrawioTest < Minitest::Test
       assert_equal("topology.svg flow.svg topology.pdf flow.pdf\n", out)
       out, status = make.call('-n', 'topology.pdf')
       assert(status.success?, out)
-      assert_match(%r{^ruby \S+/lib/drawio.rb export diagrams.drawio topology.pdf --scale 2$}, out)
+      assert_match(%r{^ruby \S+/exe/gfm2pdf drawio export diagrams.drawio topology.pdf --scale 2$}, out)
       out, status = make.call('show', 'DRAWIO_FORMAT=png')
       assert(status.success?, out)
       assert_equal("topology.png flow.png\n", out)

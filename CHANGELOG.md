@@ -6,6 +6,16 @@ Released: [Place date of release here]
 
 ### Breaking changes
 
+- Files: `lib/pandoc.rb` becomes `lib/gfm2pdf.rb` (module `Gfm2Pdf`), `lib/drawio.rb` becomes
+  `lib/gfm2pdf/drawio.rb` (module `Gfm2Pdf::Drawio`), without their command line: the scripts are replaced by the
+  command `exe/gfm2pdf`, with the same commands, arguments and exit codes. `pandoc.mak` and `drawio.mak` use it, a
+  `Makefile` that includes them does not change. Migration:
+  - Ruby: `require File.join(GFM2PDF_HOME, 'lib', 'pandoc')` becomes `require 'gfm2pdf'` (gem) or
+    `require File.join(GFM2PDF_HOME, 'lib', 'gfm2pdf')` (clone), which also loads `Gfm2Pdf::Drawio`;
+    `require File.join(GFM2PDF_HOME, 'lib', 'drawio')` becomes `require 'gfm2pdf/drawio'`;
+  - shell: `ruby $GFM2PDF_HOME/lib/pandoc.rb <command>` becomes `gfm2pdf <command>` (gem) or
+    `ruby $GFM2PDF_HOME/exe/gfm2pdf <command>` (clone), `ruby $GFM2PDF_HOME/lib/drawio.rb list|export` becomes
+    `gfm2pdf drawio list|export`.
 - Themes: `GFM2PDF_THEME` (env var, `make` variable) and the argument `theme:` of `lib/pandoc.rb` are a theme name, the
   name of a folder searched in the theme path: env var or `make` variable `GFM2PDF_THEME_PATH`, folders separated by
   `:`, default: the current directory. A path is an error. A `Makefile` with a theme next to it does not change
@@ -16,11 +26,17 @@ Released: [Place date of release here]
   the module `Gfm2Pdf::Drawio`, which raises errors instead of exiting. Migration: `tab_names(file)` becomes
   `Gfm2Pdf::Drawio.tabs(file)`, `export_tab(file, image, *options)` becomes
   `Gfm2Pdf::Drawio.export(file, image, options, force: true)`, `drawio_path` becomes `Gfm2Pdf::Drawio.executable`.
-  `drawio.rb list` and `drawio.rb export` (`drawio.mak`) do not change.
+  The rules of `drawio.mak` do not change.
 
 ### New
 
-- Command `themes` of `pandoc.rb`, `Gfm2Pdf.themes`: the themes found in the theme path, with their folder, files and
+- Gem `gfm2pdf` (`gem install gfm2pdf`, or with Bundler: `gem 'gfm2pdf', '~> 2.0'`): the Ruby library, the command
+  `gfm2pdf`, and the files it uses (`pandoc.mak`, `drawio.mak`, `common/`, `html/`, `latex/`, `typst/`). In a
+  `Makefile`: `GFM2PDF_HOME ?= $(shell gfm2pdf home)`, a clone in the env var `GFM2PDF_HOME` still works. Built by
+  the release (`rake gem:build`) and attached to the GitHub release, published with `rake gem:push[<version>]`.
+- Command `gfm2pdf` (`exe/gfm2pdf`): the commands of `lib/pandoc.rb`, and `drawio list|export` of `lib/drawio.rb`.
+- Command `home` of `gfm2pdf`: the folder of the toolchain, the one of the gem or of the clone.
+- Command `themes` of `gfm2pdf`, `Gfm2Pdf.themes`: the themes found in the theme path, with their folder, files and
   outputs (`latex`, `typst`, `html`).
 - Ruby API, for tools that use the toolchain without `make` (README.md, section Ruby API):
   - `Gfm2Pdf.markdown_to_pdf` and `Gfm2Pdf.markdown_to_html` return a summary: output, engine (PDF), theme, mode,

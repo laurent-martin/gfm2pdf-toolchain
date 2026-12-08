@@ -4,8 +4,8 @@ require_relative 'test_helper'
 require 'stringio'
 require 'yaml'
 
-# Functions of lib/pandoc.rb, without PDF engine
-class PandocRbTest < Minitest::Test
+# Functions of lib/gfm2pdf.rb and its command line, without PDF engine
+class Gfm2PdfTest < Minitest::Test
   include TestHelper
 
   # Markdown file in a temporary folder
@@ -265,7 +265,7 @@ class PandocRbTest < Minitest::Test
 
   def test_dependencies
     deps = Gfm2Pdf.dependencies(nil)
-    %w[common/defaults.yaml latex/pdf_in_header.tex typst/report.typ lib/pandoc.rb].each do |file|
+    %w[common/defaults.yaml latex/pdf_in_header.tex typst/report.typ lib/gfm2pdf.rb].each do |file|
       assert_includes(deps, ROOT / file)
     end
     assert(deps.all?(&:file?))
@@ -376,7 +376,7 @@ class PandocRbTest < Minitest::Test
   end
 
   def test_cli_themes
-    out, err, status = Open3.capture3({'GFM2PDF_THEME_PATH' => FIXTURES.to_s}, 'ruby', (ROOT / 'lib/pandoc.rb').to_s, 'themes')
+    out, err, status = gfm2pdf('themes', env: {'GFM2PDF_THEME_PATH' => FIXTURES.to_s})
     assert(status.success?, err)
     assert_equal("theme\t#{FIXTURES / 'theme'}\tlatex,typst\ntheme_cover\t#{FIXTURES / 'theme_cover'}\tlatex,typst\n", out)
   end
@@ -397,7 +397,7 @@ class PandocRbTest < Minitest::Test
       error = assert_raises(ArgumentError) { Gfm2Pdf.markdown_to_pdf(md: FIXTURES / 'sample.md', pdf: 'out.pdf', theme: 'missing') }
       assert_equal("Theme not found: missing, searched in: #{FIXTURES}#{File::PATH_SEPARATOR}#{FIXTURES / 'theme'}, set GFM2PDF_THEME_PATH to the folders of the themes", error.message)
     end
-    _out, err, status = Open3.capture3({'GFM2PDF_THEME' => 'missing'}, 'ruby', (ROOT / 'lib/pandoc.rb').to_s, 'deps', chdir: FIXTURES.to_s)
+    _out, err, status = gfm2pdf('deps', env: {'GFM2PDF_THEME' => 'missing'})
     refute(status.success?)
     assert_includes(err, "Theme not found: missing, searched in: #{FIXTURES.realpath}")
   end
@@ -653,7 +653,7 @@ class PandocRbTest < Minitest::Test
 
   def test_cli_renumber_figures
     with_markdown("![x](x.png)\n\n*Figure 2: x*\n\nSee Figure 2.\n") do |md|
-      _out, err, status = Open3.capture3({'GFM2PDF_LOG_LEVEL' => 'info'}, 'ruby', (ROOT / 'lib/pandoc.rb').to_s, 'renumber-figures', md.to_s)
+      _out, err, status = gfm2pdf('renumber-figures', md.to_s, env: {'GFM2PDF_LOG_LEVEL' => 'info'})
       assert(status.success?, err)
       assert_includes(err, "#{md}:3: Figure 2 -> Figure 1")
       assert_equal("![x](x.png)\n\n*Figure 1: x*\n\nSee Figure 1.\n", md.read)
@@ -674,18 +674,37 @@ class PandocRbTest < Minitest::Test
   end
 
   def test_cli_version
-    out, _err, status = Open3.capture3('ruby', (ROOT / 'lib/pandoc.rb').to_s, 'version')
+    out, _err, status = gfm2pdf('version')
     assert(status.success?)
     assert_equal("#{Gfm2Pdf::VERSION}\n", out)
-    out, err, status = Open3.capture3('ruby', (ROOT / 'lib/pandoc.rb').to_s, 'version', '~> 999.0')
+    out, err, status = gfm2pdf('version', '~> 999.0')
     refute(status.success?)
     assert_empty(out)
     assert_includes(err, 'does not meet the required version: ~> 999.0')
   end
 
   def test_cli_usage
-    _out, err, status = Open3.capture3('ruby', (ROOT / 'lib/pandoc.rb').to_s)
+    _out, err, status = gfm2pdf
     refute(status.success?)
-    assert_includes(err, 'Usage: pandoc.rb <command> [arguments]')
+    assert_includes(err, 'Usage: gfm2pdf <command> [arguments]')
+    _out, err, status = gfm2pdf('home', 'extra')
+    refute(status.success?)
+    assert_includes(err, 'Usage:')
+  end
+
+  # Folder of the toolchain, for GFM2PDF_HOME, from any folder: the clone here, the gem folder when installed
+  def test_cli_home
+    Dir.mktmpdir do |dir|
+      out, err, status = gfm2pdf('home', chdir: dir)
+      assert(status.success?, err)
+      assert_equal("#{ROOT}\n", out)
+    end
+  end
+
+  # `require 'gfm2pdf'` loads both modules
+  def test_require
+    out, err, status = Open3.capture3('ruby', '-I', (ROOT / 'lib').to_s, '-e', "require 'gfm2pdf'; p [Gfm2Pdf::ROOT.to_s, Gfm2Pdf::Drawio.name]")
+    assert(status.success?, err)
+    assert_equal(%([#{ROOT.to_s.inspect}, "Gfm2Pdf::Drawio"]\n), out)
   end
 end

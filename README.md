@@ -13,7 +13,7 @@ The PDF engine is LuaLaTeX (default) or [Typst](https://typst.app).
 | Tool | Needed for | Tested version |
 | --- | --- | --- |
 | [`pandoc`](https://pandoc.org) | everything | 3.12 |
-| `ruby` | everything | 4.0 |
+| `ruby` (3.1 or later) | everything | 4.0 |
 | `lualatex` (TeX Live), `inkscape` (SVG images) | PDF with LaTeX (default) | TeX Live 2026 |
 | [`typst`](https://typst.app) | PDF with Typst | 0.15 |
 | GNU `make` | `pandoc.mak`, `drawio.mak` | 3.81 |
@@ -28,12 +28,23 @@ Sans Mono for code, a [theme](#themes) can set others. For emoji: Apple Color Em
 
 ## Usage
 
+Install the toolchain in one of two ways:
+
+| Install | Folder of the toolchain | Command | Ruby |
+| --- | --- | --- | --- |
+| gem: `gem install gfm2pdf` | `gfm2pdf home` | `gfm2pdf` | `require 'gfm2pdf'`, with Bundler: `gem 'gfm2pdf', '~> 2.0'` |
+| clone of this repository | env var `GFM2PDF_HOME` | `ruby $GFM2PDF_HOME/exe/gfm2pdf` | `require File.join(ENV['GFM2PDF_HOME'], 'lib', 'gfm2pdf')` |
+
+The gem has the files of the repository, without the tests. The tools of the [requirements](#requirements) are still
+needed.
+
 1. In a folder, create a Markdown file, e.g. `README.md`.
 1. Create a `Makefile` like this:
 
     ```makefile
-    ifndef GFM2PDF_HOME
-    $(error The environment variable GFM2PDF_HOME is not set. Please set it and try again.)
+    GFM2PDF_HOME ?= $(shell gfm2pdf home)
+    ifeq ($(GFM2PDF_HOME),)
+    $(error gfm2pdf not found: gem install gfm2pdf, or set the env var GFM2PDF_HOME to a clone of gfm2pdf-toolchain)
     endif
     include $(GFM2PDF_HOME)/pandoc.mak
     all: README.pdf
@@ -41,8 +52,9 @@ Sans Mono for code, a [theme](#themes) can set others. For emoji: Apple Color Em
         rm -f README.pdf
     ```
 
-    The env var `GFM2PDF_HOME` is the folder of this repository, at the version used by the project, e.g. a clone
-    shared by several projects, set in the shell profile, or a checkout at a tag in CI:
+    With the gem, `gfm2pdf home` is the folder of the installed gem. With a clone, the env var `GFM2PDF_HOME` is its
+    folder, at the version used by the project, e.g. a clone shared by several projects, set in the shell profile, or
+    a checkout at a tag in CI. The env var, if set, is used instead of the gem:
 
     ```shell
     export GFM2PDF_HOME=$HOME/workspace/gfm2pdf-toolchain
@@ -58,16 +70,17 @@ Sans Mono for code, a [theme](#themes) can set others. For emoji: Apple Color Em
 
 1. Run `make` to generate the PDF file.
 
-Without `make`, call the script directly:
+Without `make`, use the command `gfm2pdf` (with a clone: `ruby $GFM2PDF_HOME/exe/gfm2pdf`):
 
 ```shell
-ruby $GFM2PDF_HOME/lib/pandoc.rb pdf README.md README.pdf
-ruby $GFM2PDF_HOME/lib/pandoc.rb html README.md README.html
-ruby $GFM2PDF_HOME/lib/pandoc.rb check-anchors README.md
-ruby $GFM2PDF_HOME/lib/pandoc.rb renumber-figures README.md
-ruby $GFM2PDF_HOME/lib/pandoc.rb deps
-ruby $GFM2PDF_HOME/lib/pandoc.rb themes
-ruby $GFM2PDF_HOME/lib/pandoc.rb version
+gfm2pdf pdf README.md README.pdf
+gfm2pdf html README.md README.html
+gfm2pdf check-anchors README.md
+gfm2pdf renumber-figures README.md
+gfm2pdf deps
+gfm2pdf themes
+gfm2pdf version
+gfm2pdf home
 ```
 
 `check-anchors` checks that internal links (`[text](#anchor)`) match a heading, both on GitHub and in the PDF: GitHub
@@ -79,6 +92,8 @@ It changes nothing if a mention it cannot renumber would then refer to another f
 code (not a figure) between figures 1 and 3: rename it first, e.g. `Listing 2`.
 `deps` lists the files of the toolchain and of the theme: `pandoc.mak` makes the generated documents depend on them.
 `themes` lists the [themes](#themes) found in `GFM2PDF_THEME_PATH`.
+`home` displays the folder of the toolchain: of the gem, or of the clone.
+`drawio list` and `drawio export`: see [Diagrams (draw.io)](#diagrams-drawio).
 
 Messages go to stderr, set `GFM2PDF_LOG_LEVEL` (`debug`, `info`, `warn`, `error`) to change the level (default:
 `info`).
@@ -203,11 +218,11 @@ GFM2PDF_THEME ?= pdf_theme
 include $(GFM2PDF_HOME)/pandoc.mak
 ```
 
-`pandoc.rb themes` lists the themes found in the theme path: name, folder, and outputs (`latex`, `typst`, `html`) with
+`gfm2pdf themes` lists the themes found in the theme path: name, folder, and outputs (`latex`, `typst`, `html`) with
 a file of the theme. A name in several folders is listed once, with the folder used.
 
 ```shell
-GFM2PDF_THEME_PATH=$HOME/themes:doc ruby $GFM2PDF_HOME/lib/pandoc.rb themes
+GFM2PDF_THEME_PATH=$HOME/themes:doc gfm2pdf themes
 ```
 
 Example of a theme, with images at the top and bottom of the cover and last pages, and other fonts:
@@ -257,7 +272,7 @@ Example of a theme, with images at the top and bottom of the cover and last page
   `Figure <number>`, in italic or not, or in a quote. It replaces the alt text as caption, and is not repeated in the
   body. The PDF engine does not number figures: the number is in the manual caption, as on GitHub.
   A warning tells when the numbers are not 1, 2, 3... in the order of the document (gap, duplicate, wrong order), e.g.
-  after a figure is added: `Figure 3 (after Figure 1): expected Figure 2, fix: lib/pandoc.rb renumber-figures`.
+  after a figure is added: `Figure 3 (after Figure 1): expected Figure 2, fix: gfm2pdf renumber-figures`.
   Only plain numbers are checked, not
   `Figure 1.2` or `Figure 3a`.
 
@@ -326,7 +341,7 @@ it, so it is smaller than the others: crop it, or capture it narrower.
 ## Diagrams (draw.io)
 
 `drawio.mak` exports each tab of a draw.io file to an image named after the tab, next to the file, with draw.io
-desktop (`lib/drawio.rb`). An image is exported again only when older than the draw.io file. The
+desktop (`gfm2pdf drawio export`). An image is exported again only when older than the draw.io file. The
 "Text is not SVG - cannot display" link that draw.io appends to SVG files is removed, as renderers without
 `foreignObject` support would display it.
 
@@ -383,8 +398,10 @@ is the only source, and GitHub shows the same diagram.
 
 ## Ruby API
 
-Other tools, e.g. a `rake` task, use the toolchain in Ruby, without `make`. `lib/pandoc.rb` (module `Gfm2Pdf`) and
-`lib/drawio.rb` (module `Gfm2Pdf::Drawio`) need only the Ruby standard library, and load separately.
+Other tools, e.g. a `rake` task, use the toolchain in Ruby, without `make`. `require 'gfm2pdf'` loads the module
+`Gfm2Pdf` and `Gfm2Pdf::Drawio`, `require 'gfm2pdf/drawio'` loads `Gfm2Pdf::Drawio` alone. With a clone:
+`require File.join(ENV['GFM2PDF_HOME'], 'lib', 'gfm2pdf')`. They need the Ruby standard library, and the gems `logger`
+and `rexml` (dependencies of the gem, bundled with Ruby).
 
 | Method | Does |
 | --- | --- |
@@ -409,19 +426,20 @@ the branch `main`. The changes of each version are in [CHANGELOG.md](CHANGELOG.m
 
 | Change of | When |
 | --- | --- |
-| `X` (major) | incompatible change for a project: `make` variables, env vars, commands and Ruby API of `lib/pandoc.rb` and `lib/drawio.rb`, files and hooks of a theme, options of a document |
+| `X` (major) | incompatible change for a project: `make` variables, env vars, the command `gfm2pdf` and the Ruby API (`Gfm2Pdf`), files and hooks of a theme, options of a document |
 | `Y` (minor) | new features, visible changes of the rendering, e.g. default fonts |
 | `Z` (patch) | fixes |
 
-A project uses a version of the toolchain, in `GFM2PDF_HOME`: e.g. a copy shared by several projects, or a CI
-checkout at a tag. It can check that this version meets its requirement:
+A project uses a version of the toolchain: the gem installed, e.g. with Bundler and `Gemfile.lock`
+(`gem 'gfm2pdf', '~> 2.0'`), or a clone in `GFM2PDF_HOME`, e.g. a copy shared by several projects, or a CI checkout
+at a tag. It can check that this version meets its requirement:
 
 ```makefile
 GFM2PDF_VERSION_REQUIRED ?= ~> 2.0
 include $(GFM2PDF_HOME)/pandoc.mak
 ```
 
-In Ruby: `Gfm2Pdf.check_version('~> 2.0')`, from the shell: `ruby $GFM2PDF_HOME/lib/pandoc.rb version '~> 2.0'`.
+In Ruby: `Gfm2Pdf.check_version('~> 2.0')`, from the shell: `gfm2pdf version '~> 2.0'`.
 Requirements use the [RubyGems syntax](https://guides.rubygems.org/patterns/#declaring-dependencies): `~> 2.0` means
 `>= 2.0` and `< 3.0`, and `>= 1.1, < 3` is a range. A version `X.Y.Z.pre` is lower than `X.Y.Z`.
 `pandoc.mak` defines `GFM2PDF_VERSION`: the version of the toolchain.
@@ -434,9 +452,11 @@ Requirements use the [RubyGems syntax](https://guides.rubygems.org/patterns/#dec
 | `typst/` | PDF with Typst: template (`report.typ`), admonition boxes, table widths, syntaxes of code block languages that Typst does not know (`syntaxes/`) |
 | `latex/` | PDF with LuaLaTeX: LaTeX header and last page, table widths, line breaks in inline code |
 | `html/` | HTML: style of admonition boxes |
-| `lib/` | `pandoc.rb`: conversions, themes (`Gfm2Pdf`), `drawio.rb`: export of draw.io diagrams (`Gfm2Pdf::Drawio`) |
+| `lib/` | `gfm2pdf.rb`: conversions, themes (`Gfm2Pdf`), `gfm2pdf/drawio.rb`: export of draw.io diagrams (`Gfm2Pdf::Drawio`) |
+| `exe/` | `gfm2pdf`: the command |
+| top folder | `pandoc.mak`, `drawio.mak`: `make` rules, `VERSION`, `gfm2pdf.gemspec`: the gem, `Gemfile`: gems of development |
 | `test/` | tests and their fixtures |
-| `rakelib/` | `rake` tasks: release |
+| `rakelib/` | `rake` tasks: release, gem |
 | `.github/workflows/` | GitHub Actions: release |
 
 ## Tests
@@ -449,6 +469,7 @@ Tests needing a tool that is not installed (`typst`, `lualatex`, `make`, Poppler
 `pdffonts`) are skipped.
 
 Ruby style, same as aspera-cli: `rubocop`, with the gems `rubocop`, `rubocop-performance` and `rubocop-shopify`.
+`bundle install` installs the gems of development (`Gemfile`).
 
 ## Release
 
@@ -463,7 +484,8 @@ rake release:run
 1. Checks: on the branch `main`, all changes committed, the tag does not exist, the tests pass.
 1. Release: `VERSION` without `.pre`, version and date in `CHANGELOG.md`, empty subsections removed, commit
    `Release vX.Y.Z` and tag `vX.Y.Z`.
-1. If the remote `origin` exists: push, and GitHub release with the changes of the version (`gh`).
+1. Gem: `pkg/gfm2pdf-X.Y.Z.gem` (`rake gem:build`).
+1. If the remote `origin` exists: push, and GitHub release with the changes of the version and the gem (`gh`).
 1. Next version: `X.Y+1.0.pre` in `VERSION`, new section in `CHANGELOG.md`, commit
    `Prepare for next development cycle (X.Y+1.0.pre)`, push.
 
@@ -471,6 +493,10 @@ The versions can be given: `rake 'release:run[1.0.1,1.0.2]'` releases `1.0.1`, t
 A release made without remote is published later with `rake 'release:publish[1.0.0]'`.
 With `DRY_RUN=1`, the `git` and `gh` commands that change something are displayed, not executed: `VERSION` and
 `CHANGELOG.md` are still modified, restore them with `git checkout VERSION CHANGELOG.md`.
+
+The gem is published on [rubygems.org](https://rubygems.org/gems/gfm2pdf) separately, by an owner of the gem, with
+the MFA code: `rake 'gem:push[1.0.0]'` pushes `pkg/gfm2pdf-1.0.0.gem`, or, if missing, the gem of the GitHub release
+(e.g. a release made by the workflow). `rake gem:build` builds the gem of the version in `VERSION` into `pkg/`.
 
 ## License
 

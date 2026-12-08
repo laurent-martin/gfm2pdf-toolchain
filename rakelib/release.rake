@@ -1,10 +1,10 @@
 # frozen_string_literal: true
 
-# Release of the toolchain: version in file VERSION, changes in CHANGELOG.md, tag vX.Y.Z, see README.md
+# Release of the toolchain: version in file VERSION, changes in CHANGELOG.md, tag vX.Y.Z, gem gfm2pdf, see README.md
 
 require 'date'
 require 'tmpdir'
-require_relative '../lib/pandoc'
+require_relative '../lib/gfm2pdf'
 
 namespace :release do
   # Suffix of the version between releases
@@ -15,6 +15,8 @@ namespace :release do
   CHANGELOG_FILE = Gfm2Pdf::ROOT / 'CHANGELOG.md'
   # Format of a release version
   RELEASE_FORMAT = /\A\d+\.\d+\.\d+\z/
+  # Folder of the gems built
+  GEM_DIR = Gfm2Pdf::ROOT / 'pkg'
 
   private
 
@@ -86,6 +88,21 @@ namespace :release do
     changelog_section(CHANGELOG_FILE.read, version).sub(/\A## .+\n+(Released: .+\n+)?/, '').strip.gsub(/^### /, '## ')
   end
 
+  # @param version [String] Version
+  # @return [Pathname] Gem file of the version, in GEM_DIR
+  def gem_file(version)
+    GEM_DIR / "gfm2pdf-#{version}.gem"
+  end
+
+  # Build the gem of the version in VERSION, from the files tracked by git
+  # @return [Pathname] Gem file
+  def build_gem
+    file = gem_file(VERSION_FILE.read.strip)
+    GEM_DIR.mkpath
+    Gfm2Pdf.run('gem', 'build', Gfm2Pdf::ROOT / 'gfm2pdf.gemspec', '--output', file)
+    file
+  end
+
   # @return [Boolean] true if the repository has the remote `origin`
   def origin?
     system('git', 'remote', 'get-url', 'origin', out: File::NULL, err: File::NULL)
@@ -103,16 +120,19 @@ namespace :release do
     Gfm2Pdf.run('gh', 'repo', 'view', '--json', 'name', capture: true) unless dry_run?
   end
 
-  # Push the branch `main` and the tag, and create the GitHub release with the changes of the version
+  # Push the branch `main` and the tag, and create the GitHub release with the changes of the version, and its gem if
+  # built
   # @param version [String] Release version
   def publish_release(version)
     tag = "v#{version}"
+    files = [gem_file(version)].select(&:exist?)
+    Gfm2Pdf.log.warn { "No gem attached to the release: missing #{gem_file(version)}" } if files.empty?
     Dir.mktmpdir('release') do |tmp|
       notes = Pathname.new(tmp) / 'release_notes.md'
       notes.write(release_notes(version))
       Gfm2Pdf.log.info { "Release notes:\n#{notes.read}" }
       drun('git', 'push', 'origin', 'main', tag)
-      drun('gh', 'release', 'create', tag, '--verify-tag', '--title', "gfm2pdf-toolchain #{tag}", '--notes-file', notes)
+      drun('gh', 'release', 'create', tag, *files, '--verify-tag', '--title', "gfm2pdf-toolchain #{tag}", '--notes-file', notes)
     end
   end
 
@@ -134,6 +154,7 @@ namespace :release do
     drun('git', 'add', '-A')
     drun('git', 'commit', '-m', "Release #{versions[:tag]}")
     drun('git', 'tag', '-a', versions[:tag], '-m', "Version #{versions[:release]}")
+    build_gem
     if publish
       publish_release(versions[:release])
     else
@@ -148,7 +169,7 @@ namespace :release do
     Gfm2Pdf.log.info { "Release #{versions[:release]} completed" }
   end
 
-  desc 'Publish a release made without remote: push, and GitHub release, arg: version'
+  desc 'Publish a release made without remote: push, and GitHub release with the gem built by release:run, arg: version'
   task :publish, [:version] do |_t, args|
     version = args[:version].to_s
     raise "Version must be x.y.z: #{version}" unless RELEASE_FORMAT.match?(version)
@@ -156,5 +177,22 @@ namespace :release do
     raise 'Missing remote origin' unless origin?
     check_github_access
     publish_release(version)
+  end
+end
+
+namespace :gem do
+  desc 'Build the gem into pkg/, version from VERSION'
+  task :build do
+    Gfm2Pdf.log.info { "Gem: #{build_gem}" }
+  end
+
+  # Not part of release:run: rubygems.org asks for the MFA code
+  desc 'Push the gem of a release to rubygems.org: pkg/gfm2pdf-<version>.gem, else the one of the GitHub release, arg: version'
+  task :push, [:version] do |_t, args|
+    version = args[:version].to_s
+    raise "Version must be x.y.z: #{version}" unless RELEASE_FORMAT.match?(version)
+    file = gem_file(version)
+    Gfm2Pdf.run('gh', 'release', 'download', "v#{version}", '--pattern', file.basename, '--dir', GEM_DIR) unless file.exist?
+    drun('gem', 'push', file)
   end
 end

@@ -1,7 +1,7 @@
-#!/usr/bin/env ruby
 # frozen_string_literal: true
 
-# Generate PDF (with Typst or LuaLaTeX) or HTML from Markdown using pandoc, see README.md
+# Generate PDF (with Typst or LuaLaTeX) or HTML from Markdown using pandoc, see README.md.
+# Command line: exe/gfm2pdf. Also loads Gfm2Pdf::Drawio (gfm2pdf/drawio.rb).
 
 require 'date'
 require 'digest'
@@ -16,9 +16,11 @@ require 'shellwords'
 require 'tmpdir'
 require 'uri'
 require 'yaml'
+require_relative 'gfm2pdf/drawio'
 
 module Gfm2Pdf
-  # Root folder of the toolchain
+  # Root folder of the toolchain, with the data folders, VERSION and the make files: the repository, or the folder of
+  # the installed gem
   ROOT = Pathname.new(__dir__).parent.freeze
   # Version of the toolchain: `x.y.z` for a release, `x.y.z.pre` between releases, see README.md
   VERSION = ROOT.join('VERSION').read.strip.freeze
@@ -841,46 +843,5 @@ module Gfm2Pdf
   def check_version(requirement)
     return if Gem::Requirement.new(*requirement.split(',').map(&:strip)).satisfied_by?(Gem::Version.new(VERSION))
     raise "gfm2pdf-toolchain #{VERSION} (#{ROOT}) does not meet the required version: #{requirement}"
-  end
-end
-
-if __FILE__ == $PROGRAM_NAME
-  usage = <<~TEXT
-    Usage: #{File.basename($PROGRAM_NAME)} <command> [arguments]
-
-    Commands:
-      deps                           list the files the generated documents depend on, for make
-      themes                         list the themes found in the theme path: name, folder, outputs
-      pdf <input.md> <output.pdf>    convert Markdown to PDF, engine from env var GFM2PDF_ENGINE: latex (default) or typst
-      html <input.md> <output.html>  convert Markdown to HTML
-      check-anchors <input.md>       check that internal links match a heading, on GitHub and in the PDF
-      renumber-figures <input.md>    renumber the figures 1, 2, 3... and their mentions `Figure <number>`, in place
-      version [<requirement>]        display the version, check that it meets the requirement, e.g. '~> 2.0'
-
-    Env var GFM2PDF_THEME: theme name (cover, fonts, ...) for deps, pdf and html, see README.md
-    Env var GFM2PDF_THEME_PATH: folders of the themes, separated by '#{File::PATH_SEPARATOR}' (default: current directory)
-    Env var GFM2PDF_MODE for pdf and html: build (default), check (a warning is an error, no output) or fix (renumber
-    the figures of the Markdown file, then build)
-  TEXT
-  command, *args = ARGV
-  begin
-    case command
-    when 'version'
-      abort(usage) if args.length > 1
-      Gfm2Pdf.check_version(args.first) unless args.empty?
-      puts(Gfm2Pdf::VERSION)
-    when 'deps' then args.empty? ? puts(Gfm2Pdf.dependencies.join(' ')) : abort(usage)
-    when 'themes'
-      abort(usage) unless args.empty?
-      Gfm2Pdf.themes.each { |theme| puts([theme['name'], theme['folder'], theme['outputs'].join(',')].join("\t")) }
-    when 'pdf' then args.length.eql?(2) ? Gfm2Pdf.markdown_to_pdf(md: args[0], pdf: args[1]) : abort(usage)
-    when 'html' then args.length.eql?(2) ? Gfm2Pdf.markdown_to_html(md: args[0], html: args[1]) : abort(usage)
-    when 'check-anchors' then args.length.eql?(1) ? Gfm2Pdf.check_markdown_anchors(Pathname.new(args[0])) : abort(usage)
-    when 'renumber-figures' then args.length.eql?(1) ? Gfm2Pdf.renumber_figures(args[0]) : abort(usage)
-    else abort(usage)
-    end
-  rescue StandardError => e
-    warn(e.backtrace.join("\n")) if ENV['DEBUG']
-    abort("Error: #{e.message}")
   end
 end

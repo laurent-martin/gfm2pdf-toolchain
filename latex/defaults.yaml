@@ -15,7 +15,7 @@ variables:
   urlcolor: blue
   geometry: margin=12mm
   # mainfontfallback and monofontfallback (emoji 🔑 of the platform, then symbols ● with DejaVu Sans and DejaVu Sans
-  # Mono): set by lib/pandoc.rb, a missing font is a fatal error of luaotfload
+  # Mono): set by lib/gfm2pdf.rb, a missing font is a fatal error of luaotfload
 include-in-header:
   - ${.}/pdf_in_header.tex
 include-after-body:

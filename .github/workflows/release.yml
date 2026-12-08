@@ -1,4 +1,5 @@
-# New release: `rake release:run` (see README.md), started manually from the Actions tab
+# New release: `rake release:run` (see README.md), started manually from the Actions tab. The gem is attached to the
+# GitHub release, an owner publishes it on rubygems.org with `rake gem:push[<version>]` (MFA)
 name: Release
 
 on:

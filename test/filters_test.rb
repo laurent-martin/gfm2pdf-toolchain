@@ -157,7 +157,7 @@ class FiltersTest < Minitest::Test
                         ['Figure 2 (first numbered figure): expected Figure 1', 'Figure 1 (after Figure 2): expected Figure 3']],
       'in alt text' => ["![Figure 2: alt](x.png)\n", ['Figure 2 (first numbered figure): expected Figure 1']]
     }.each do |form, (markdown, warnings)|
-      assert_equal(warnings.map { |w| "#{w}, fix: lib/pandoc.rb renumber-figures" }, figure_warnings(markdown), form)
+      assert_equal(warnings.map { |w| "#{w}, fix: gfm2pdf renumber-figures" }, figure_warnings(markdown), form)
     end
   end
 
