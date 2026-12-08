@@ -269,7 +269,7 @@ class Gfm2PdfTest < Minitest::Test
       assert_includes(deps, ROOT / file)
     end
     assert(deps.all?(&:file?))
-    assert_includes(with_theme_path(FIXTURES) { Gfm2Pdf.dependencies('theme') }, FIXTURES / 'theme/cover.typ')
+    assert_includes(Gfm2Pdf.dependencies(FIXTURES / 'theme'), FIXTURES / 'theme/cover.typ')
   end
 
   # Same rule as make: not older than the Markdown file, its options file, the toolchain and the theme
@@ -297,10 +297,8 @@ class Gfm2PdfTest < Minitest::Test
       refute(Gfm2Pdf.uptodate?(md, output, theme: nil), 'options file newer')
       Gfm2Pdf.options_file(md).delete
       FileUtils.cp_r(FIXTURES / 'theme', dir / 'theme')
-      with_theme_path(dir) do
-        refute(Gfm2Pdf.uptodate?(md, output, theme: 'theme'), 'theme newer')
-        with_env('GFM2PDF_THEME' => 'theme') { refute(Gfm2Pdf.uptodate?(md, output), 'theme of the env var') }
-      end
+      refute(Gfm2Pdf.uptodate?(md, output, theme: dir / 'theme'), 'theme newer')
+      with_env('GFM2PDF_THEME' => (dir / 'theme').to_s) { refute(Gfm2Pdf.uptodate?(md, output), 'theme of the env var') }
     end
   end
 
@@ -317,73 +315,64 @@ class Gfm2PdfTest < Minitest::Test
     end
   end
 
-  def test_theme_path
-    with_env('GFM2PDF_THEME_PATH' => nil) { assert_equal([Pathname.pwd], Gfm2Pdf.theme_path) }
-    with_env('GFM2PDF_THEME_PATH' => '') { assert_equal([Pathname.pwd], Gfm2Pdf.theme_path) }
-    with_env('GFM2PDF_THEME_PATH' => ['a', '/b', ''].join(File::PATH_SEPARATOR)) do
-      assert_equal([Pathname.pwd / 'a', Pathname.new('/b')], Gfm2Pdf.theme_path)
-      # the writer wins over the env var
-      with_theme_path('/c') { assert_equal([Pathname.new('/c')], Gfm2Pdf.theme_path) }
-      assert_equal([Pathname.pwd / 'a', Pathname.new('/b')], Gfm2Pdf.theme_path)
-    end
+  # As 1.0: a theme is a folder, relative to the current directory
+  def test_theme_folder
+    assert_nil(Gfm2Pdf.theme_folder(nil))
+    assert_equal(FIXTURES / 'theme', Gfm2Pdf.theme_folder(FIXTURES / 'theme'))
+    assert_equal(FIXTURES / 'theme', Gfm2Pdf.theme_folder((FIXTURES / 'theme').to_s))
+    Dir.chdir(FIXTURES) { assert_equal((FIXTURES / 'theme').realpath, Gfm2Pdf.theme_folder('theme').realpath) }
+    Dir.chdir(ROOT) { assert_equal(FIXTURES / 'theme', Gfm2Pdf.theme_folder('test/fixtures/theme')) }
   end
 
-  # The first folder of the path with the theme wins, relative folders are relative to the current directory
-  def test_theme_folder_order
+  # The first folder with the theme wins, relative folders are relative to the current directory
+  def test_find_theme_order
     with_theme_folders('a' => %w[x], 'b' => %w[x y]) do |dir|
-      with_theme_path(dir / 'missing', dir / 'a', dir / 'b') do
-        assert_equal(dir / 'a/x', Gfm2Pdf.theme_folder('x'))
-        assert_equal(dir / 'b/y', Gfm2Pdf.theme_folder('y'))
-        assert_nil(Gfm2Pdf.theme_folder(nil))
-        assert_nil(Gfm2Pdf.theme_folder(''))
-      end
-      with_env('GFM2PDF_THEME_PATH' => %w[b a].join(File::PATH_SEPARATOR)) do
-        Dir.chdir(dir) { assert_equal((dir / 'b/x').realpath, Gfm2Pdf.theme_folder('x').realpath) }
-      end
+      assert_equal(dir / 'a/x', Gfm2Pdf.find_theme('x', [dir / 'missing', dir / 'a', dir / 'b']))
+      assert_equal(dir / 'b/y', Gfm2Pdf.find_theme('y', [dir / 'missing', dir / 'a', dir / 'b']))
+      assert_equal(dir / 'a/x', Gfm2Pdf.find_theme('x', (dir / 'a').to_s))
+      Dir.chdir(dir) { assert_equal((dir / 'b/x').realpath, Gfm2Pdf.find_theme('x', %w[b a]).realpath) }
     end
   end
 
-  # A folder named like the theme without theme file is skipped, by #theme_folder and #themes alike
-  def test_theme_folder_skips_folder_without_theme_file
+  # A folder named like the theme without theme file is skipped, by #find_theme and #themes alike
+  def test_find_theme_skips_folder_without_theme_file
     with_theme_folders('b' => %w[x]) do |dir|
       (dir / 'a/x').mkpath
       (dir / 'a/x/notes.txt').write("not a theme\n")
       (dir / 'a/y').mkpath
       assert(Gfm2Pdf.theme?(dir / 'b/x'))
       refute(Gfm2Pdf.theme?(dir / 'a/x'))
-      with_theme_path(dir / 'a', dir / 'b') do
-        assert_equal(dir / 'b/x', Gfm2Pdf.theme_folder('x'))
-        assert_equal([dir / 'b/x'], Gfm2Pdf.themes.map { |theme| theme['folder'] })
-        error = assert_raises(ArgumentError) { Gfm2Pdf.theme_folder('y') }
-        assert_equal(
-          "Theme not found: y (#{dir / 'a/y'} has none of latex.yaml, typst.yaml, html.yaml, cover.tex, cover.typ), " \
-          "searched in: #{dir / 'a'}#{File::PATH_SEPARATOR}#{dir / 'b'}, set GFM2PDF_THEME_PATH to the folders of the themes",
-          error.message
-        )
-      end
+      paths = [dir / 'a', dir / 'b']
+      assert_equal(dir / 'b/x', Gfm2Pdf.find_theme('x', paths))
+      assert_equal([dir / 'b/x'], Gfm2Pdf.themes(paths).map { |theme| theme['folder'] })
+      error = assert_raises(ArgumentError) { Gfm2Pdf.find_theme('y', paths) }
+      assert_equal(
+        "Theme not found: y (#{dir / 'a/y'} has none of latex.yaml, typst.yaml, html.yaml, cover.tex, cover.typ), " \
+        "searched in: #{dir / 'a'}#{File::PATH_SEPARATOR}#{dir / 'b'}",
+        error.message
+      )
+      error = assert_raises(ArgumentError) { Gfm2Pdf.find_theme('missing', paths) }
+      assert_equal("Theme not found: missing, searched in: #{dir / 'a'}#{File::PATH_SEPARATOR}#{dir / 'b'}", error.message)
     end
   end
 
-  def test_theme_path_refused
-    with_theme_path(FIXTURES) do
-      ['fixtures/theme', (FIXTURES / 'theme').to_s, FIXTURES / 'theme', '.', '..'].each do |theme|
-        error = assert_raises(ArgumentError) { Gfm2Pdf.theme_folder(theme) }
-        assert_includes(error.message, "a name is expected, not a path: #{theme}")
-        assert_includes(error.message, 'GFM2PDF_THEME_PATH')
-      end
+  def test_find_theme_path_refused
+    ['fixtures/theme', (FIXTURES / 'theme').to_s, FIXTURES / 'theme', '.', '..', ''].each do |theme|
+      error = assert_raises(ArgumentError) { Gfm2Pdf.find_theme(theme, [FIXTURES]) }
+      assert_includes(error.message, "a name is expected, not a path: #{theme}")
     end
   end
 
   def test_themes
-    with_theme_path(FIXTURES) do
-      assert_equal(
-        [
-          {'name' => 'theme', 'folder' => FIXTURES / 'theme', 'files' => %w[latex.yaml typst.yaml cover.tex cover.typ], 'outputs' => %w[latex typst]},
-          {'name' => 'theme_cover', 'folder' => FIXTURES / 'theme_cover', 'files' => %w[cover.tex cover.typ], 'outputs' => %w[latex typst]}
-        ],
-        Gfm2Pdf.themes
-      )
-    end
+    assert_equal(
+      [
+        {'name' => 'theme', 'folder' => FIXTURES / 'theme', 'files' => %w[latex.yaml typst.yaml cover.tex cover.typ], 'outputs' => %w[latex typst]},
+        {'name' => 'theme_cover', 'folder' => FIXTURES / 'theme_cover', 'files' => %w[cover.tex cover.typ], 'outputs' => %w[latex typst]}
+      ],
+      Gfm2Pdf.themes([FIXTURES])
+    )
+    # default: the current directory
+    Dir.chdir(FIXTURES) { assert_equal(%w[theme theme_cover], Gfm2Pdf.themes.map { |theme| theme['name'] }) }
     # first folder only for a name, folders without theme file are not themes, missing folders are ignored
     with_theme_folders('a' => %w[x], 'b' => %w[x y]) do |dir|
       (dir / 'b/empty').mkpath
@@ -397,9 +386,16 @@ class Gfm2PdfTest < Minitest::Test
   end
 
   def test_cli_themes
-    out, err, status = gfm2pdf('themes', env: {'GFM2PDF_THEME_PATH' => FIXTURES.to_s})
+    expected = "theme\t#{FIXTURES / 'theme'}\tlatex,typst\ntheme_cover\t#{FIXTURES / 'theme_cover'}\tlatex,typst\n"
+    out, err, status = gfm2pdf('themes', chdir: ROOT)
     assert(status.success?, err)
-    assert_equal("theme\t#{FIXTURES / 'theme'}\tlatex,typst\ntheme_cover\t#{FIXTURES / 'theme_cover'}\tlatex,typst\n", out)
+    assert_empty(out, 'no theme in the current directory')
+    out, err, status = gfm2pdf('themes', 'test/fixtures', 'missing', chdir: ROOT)
+    assert(status.success?, err)
+    assert_equal(expected, out)
+    out, err, status = gfm2pdf('themes')
+    assert(status.success?, err)
+    assert_equal(expected.gsub(FIXTURES.to_s, FIXTURES.realpath.to_s), out)
   end
 
   def test_default_theme
@@ -414,18 +410,16 @@ class Gfm2PdfTest < Minitest::Test
   end
 
   def test_theme_not_found
-    with_theme_path(FIXTURES, FIXTURES / 'theme') do
-      error = assert_raises(ArgumentError) { Gfm2Pdf.markdown_to_pdf(md: FIXTURES / 'sample.md', pdf: 'out.pdf', theme: 'missing') }
-      assert_equal("Theme not found: missing, searched in: #{FIXTURES}#{File::PATH_SEPARATOR}#{FIXTURES / 'theme'}, set GFM2PDF_THEME_PATH to the folders of the themes", error.message)
-    end
+    error = assert_raises(ArgumentError) { Gfm2Pdf.markdown_to_pdf(md: FIXTURES / 'sample.md', pdf: 'out.pdf', theme: FIXTURES / 'missing') }
+    assert_equal("Theme folder not found: #{FIXTURES / 'missing'}", error.message)
     _out, err, status = gfm2pdf('deps', env: {'GFM2PDF_THEME' => 'missing'})
     refute(status.success?)
-    assert_includes(err, "Theme not found: missing, searched in: #{FIXTURES.realpath}")
+    assert_includes(err, "Error: Theme folder not found: #{FIXTURES.realpath / 'missing'}")
   end
 
   # The options of the theme come after the ones of the toolchain, and before the ones of the document
   def test_theme_defaults
-    theme = with_theme_path(FIXTURES) { Gfm2Pdf.theme_folder('theme') }
+    theme = Gfm2Pdf.theme_folder(FIXTURES / 'theme')
     Gfm2Pdf.with_source(FIXTURES / 'sample.md', 'pdf', 'typst', theme: theme) do |_source, defaults, tmp|
       assert_equal([ROOT / 'common/defaults.yaml', ROOT / 'typst/defaults.yaml', theme / 'typst.yaml', tmp / 'options0.common.yaml'], defaults)
     end

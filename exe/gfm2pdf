@@ -2,65 +2,8 @@
 # frozen_string_literal: true
 
 # Command line of the toolchain, see README.md: installed with the gem, or run from a clone with
-# `ruby $GFM2PDF_HOME/exe/gfm2pdf`
+# `ruby $GFM2PDF_HOME/exe/gfm2pdf`. Commands in lib/gfm2pdf/cli.rb.
 
-require_relative '../lib/gfm2pdf'
+require_relative '../lib/gfm2pdf/cli'
 
-usage = <<~TEXT
-  Usage: gfm2pdf <command> [arguments]
-
-  Commands:
-    deps                           list the files the generated documents depend on, for make
-    themes                         list the themes found in the theme path: name, folder, outputs
-    pdf <input.md> <output.pdf>    convert Markdown to PDF, engine from env var GFM2PDF_ENGINE: latex (default) or typst
-    html <input.md> <output.html>  convert Markdown to HTML
-    check-anchors <input.md>       check that internal links match a heading, on GitHub and in the PDF
-    renumber-figures <input.md>    renumber the figures 1, 2, 3... and their mentions `Figure <number>`, in place
-    version [<requirement>]        display the version, check that it meets the requirement, e.g. '~> 2.0'
-    home                           display the folder of the toolchain, e.g. for GFM2PDF_HOME in a Makefile
-    drawio list <file.drawio> <format>
-                                   print the images of the tabs of a draw.io file, e.g. images/topology.svg
-    drawio export <file.drawio> <image> [options]
-                                   export the tab named like the image, in the format of its extension; options go
-                                   to the draw.io CLI, e.g. --scale 2; a PDF is cropped to the diagram
-
-  Env var GFM2PDF_THEME: theme name (cover, fonts, ...) for deps, pdf and html, see README.md
-  Env var GFM2PDF_THEME_PATH: folders of the themes, separated by '#{File::PATH_SEPARATOR}' (default: current directory)
-  Env var GFM2PDF_MODE for pdf and html: build (default), check (a warning is an error, no output) or fix (renumber
-  the figures of the Markdown file, then build)
-  Env var GFM2PDF_DRAWIO: draw.io desktop executable (default: the one installed, or drawio in the PATH)
-TEXT
-command, *args = ARGV
-begin
-  case command
-  when 'version'
-    abort(usage) if args.length > 1
-    Gfm2Pdf.check_version(args.first) unless args.empty?
-    puts(Gfm2Pdf::VERSION)
-  when 'home' then args.empty? ? puts(Gfm2Pdf::ROOT) : abort(usage)
-  when 'deps' then args.empty? ? puts(Gfm2Pdf.dependencies.join(' ')) : abort(usage)
-  when 'themes'
-    abort(usage) unless args.empty?
-    Gfm2Pdf.themes.each { |theme| puts([theme['name'], theme['folder'], theme['outputs'].join(',')].join("\t")) }
-  when 'pdf' then args.length.eql?(2) ? Gfm2Pdf.markdown_to_pdf(md: args[0], pdf: args[1]) : abort(usage)
-  when 'html' then args.length.eql?(2) ? Gfm2Pdf.markdown_to_html(md: args[0], html: args[1]) : abort(usage)
-  when 'check-anchors' then args.length.eql?(1) ? Gfm2Pdf.check_markdown_anchors(Pathname.new(args[0])) : abort(usage)
-  when 'renumber-figures' then args.length.eql?(1) ? Gfm2Pdf.renumber_figures(args[0]) : abort(usage)
-  when 'drawio'
-    subcommand, *args = args
-    case subcommand
-    when 'list' then args.length.eql?(2) ? puts(Gfm2Pdf::Drawio.images(args[0], args[1])) : abort(usage)
-    when 'export'
-      abort(usage) if args.length < 2
-      # make decides whether the image is up to date
-      Gfm2Pdf::Drawio.export(args[0], args[1], args[2..], force: true)
-      puts("#{args[0]} -> #{args[1]}")
-    else abort(usage)
-    end
-  else abort(usage)
-  end
-rescue StandardError => e
-  warn(e.backtrace.join("\n")) if ENV['DEBUG']
-  # drawio: the message alone, as lib/drawio.rb before 2.0
-  abort(command.eql?('drawio') ? e.message : "Error: #{e.message}")
-end
+Gfm2Pdf::Cli.run(ARGV)

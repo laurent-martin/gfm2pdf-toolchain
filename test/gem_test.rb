@@ -17,7 +17,7 @@ class GemTest < Minitest::Test
       spec = Gem::Package.new(gem.to_s).spec
       assert_equal(Gem::Version.new(Gfm2Pdf::VERSION), spec.version)
       assert_equal(['gfm2pdf'], spec.executables)
-      files = %w[exe/gfm2pdf lib/gfm2pdf.rb lib/gfm2pdf/drawio.rb pandoc.mak drawio.mak VERSION LICENSE common/defaults.yaml typst/report.typ]
+      files = %w[exe/gfm2pdf lib/gfm2pdf.rb lib/gfm2pdf/drawio.rb lib/gfm2pdf/cli.rb lib/pandoc.rb lib/drawio.rb pandoc.mak drawio.mak VERSION LICENSE common/defaults.yaml typst/report.typ]
       files.each { |file| assert_includes(spec.files, file) }
       Gfm2Pdf::DATA_FOLDERS.each do |folder|
         tracked = Open3.capture2('git', 'ls-files', folder, chdir: ROOT.to_s).first.lines(chomp: true)

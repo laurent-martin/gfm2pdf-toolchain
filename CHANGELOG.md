@@ -1,49 +1,31 @@
 # Changelog
 
-## 2.0.0.pre
+## 1.1.0.pre
 
 Released: [Place date of release here]
 
-### Breaking changes
-
-- Files: `lib/pandoc.rb` becomes `lib/gfm2pdf.rb` (module `Gfm2Pdf`), `lib/drawio.rb` becomes
-  `lib/gfm2pdf/drawio.rb` (module `Gfm2Pdf::Drawio`), without their command line: the scripts are replaced by the
-  command `exe/gfm2pdf`, with the same commands, arguments and exit codes. `pandoc.mak` and `drawio.mak` use it, a
-  `Makefile` that includes them does not change. Migration:
-  - Ruby: `require File.join(GFM2PDF_HOME, 'lib', 'pandoc')` becomes `require 'gfm2pdf'` (gem) or
-    `require File.join(GFM2PDF_HOME, 'lib', 'gfm2pdf')` (clone), which also loads `Gfm2Pdf::Drawio`;
-    `require File.join(GFM2PDF_HOME, 'lib', 'drawio')` becomes `require 'gfm2pdf/drawio'`;
-  - shell: `ruby $GFM2PDF_HOME/lib/pandoc.rb <command>` becomes `gfm2pdf <command>` (gem) or
-    `ruby $GFM2PDF_HOME/exe/gfm2pdf <command>` (clone), `ruby $GFM2PDF_HOME/lib/drawio.rb list|export` becomes
-    `gfm2pdf drawio list|export`.
-- Themes: `GFM2PDF_THEME` (env var, `make` variable) and the argument `theme:` of `lib/pandoc.rb` are a theme name, the
-  name of a folder searched in the theme path: env var or `make` variable `GFM2PDF_THEME_PATH`, folders separated by
-  `:`, default: the current directory. A path is an error. A `Makefile` with a theme next to it does not change
-  (`GFM2PDF_THEME ?= pdf_theme`). Migration:
-  - `Makefile`: `GFM2PDF_THEME ?= doc/pdf_theme` becomes `GFM2PDF_THEME_PATH ?= doc` and `GFM2PDF_THEME ?= pdf_theme`;
-  - Ruby: `theme: Pathname.new('doc/pdf_theme')` becomes `Gfm2Pdf.theme_path = ['doc']` and `theme: 'pdf_theme'`.
-- draw.io: the functions `tab_names`, `export_tab`, `list_images` and `drawio_path` of `lib/drawio.rb` are replaced by
-  the module `Gfm2Pdf::Drawio`, which raises errors instead of exiting. Migration: `tab_names(file)` becomes
-  `Gfm2Pdf::Drawio.tabs(file)`, `export_tab(file, image, *options)` becomes
-  `Gfm2Pdf::Drawio.export(file, image, options, force: true)`, `drawio_path` becomes `Gfm2Pdf::Drawio.executable`.
-  The rules of `drawio.mak` do not change.
-
 ### New
 
-- Gem `gfm2pdf` (`gem install gfm2pdf`, or with Bundler: `gem 'gfm2pdf', '~> 2.0'`): the Ruby library, the command
+- Gem `gfm2pdf` (`gem install gfm2pdf`, or with Bundler: `gem 'gfm2pdf', '~> 1.1'`): the Ruby library, the command
   `gfm2pdf`, and the files it uses (`pandoc.mak`, `drawio.mak`, `common/`, `html/`, `latex/`, `typst/`). In a
   `Makefile`: `GFM2PDF_HOME ?= $(shell gfm2pdf home)`, a clone in the env var `GFM2PDF_HOME` still works. Built by
   the release (`rake gem:build`) and attached to the GitHub release, published with `rake gem:push[<version>]`.
+- Library `lib/gfm2pdf.rb` (`require 'gfm2pdf'`, module `Gfm2Pdf`), which also loads `lib/gfm2pdf/drawio.rb`
+  (`require 'gfm2pdf/drawio'`, module `Gfm2Pdf::Drawio`). `lib/pandoc.rb` and `lib/drawio.rb` still work, see
+  Deprecated.
 - Command `gfm2pdf` (`exe/gfm2pdf`): the commands of `lib/pandoc.rb`, and `drawio list|export` of `lib/drawio.rb`.
+  `pandoc.mak` and `drawio.mak` use it, a `Makefile` that includes them does not change.
 - Command `home` of `gfm2pdf`: the folder of the toolchain, the one of the gem or of the clone.
-- Command `themes` of `gfm2pdf`, `Gfm2Pdf.themes`: the themes found in the theme path, with their folder, files and
-  outputs (`latex`, `typst`, `html`).
+- Command `themes [<folder>...]` of `gfm2pdf`, `Gfm2Pdf.themes(paths)`: the themes found in folders (default: the
+  current directory), with their folder, files and outputs (`latex`, `typst`, `html`). A theme is a folder with at
+  least one of the files of a theme (`Gfm2Pdf.theme?`).
 - Ruby API, for tools that use the toolchain without `make` (README.md, section Ruby API):
-  - `Gfm2Pdf.markdown_to_pdf` and `Gfm2Pdf.markdown_to_html` return a summary: output, engine (PDF), theme, mode,
-    duration;
+  - `Gfm2Pdf.markdown_to_pdf` and `Gfm2Pdf.markdown_to_html` return a summary: output, engine (PDF), theme folder,
+    mode, duration;
   - `Gfm2Pdf.uptodate?(md, output, theme:)`: same rule as `make`;
-  - `Gfm2Pdf.theme_path=`, `Gfm2Pdf.mmdc=` (Mermaid CLI command) and `Gfm2Pdf.log=` (a `Logger`): settings without env
-    vars;
+  - `Gfm2Pdf.find_theme(name, paths)`: the folder of a theme by name, the first `<path>/<name>` that is a theme, for
+    tools that select a theme by name, e.g. a plugin; the error lists the folders searched;
+  - `Gfm2Pdf.mmdc=` (Mermaid CLI command) and `Gfm2Pdf.log=` (a `Logger`): settings without env vars;
   - `Gfm2Pdf::Drawio`: `tabs`, `images`, `export` (`false` if the image is up to date), `uptodate?(file, image)`,
     `executable=`.
 - Env var `GFM2PDF_DRAWIO`: draw.io desktop executable.
@@ -70,6 +52,21 @@ Released: [Place date of release here]
 - PDF with Typst: a code block of up to 20 lines is not split across two pages, so that a command copied from the
   PDF does not include the page break.
 
+### Deprecated
+
+Kept for compatibility with 1.0, to be removed in a next major version:
+
+- `lib/pandoc.rb`: use `lib/gfm2pdf.rb`. Migration: `require File.join(GFM2PDF_HOME, 'lib', 'pandoc')` becomes
+  `require 'gfm2pdf'` (gem) or `require File.join(GFM2PDF_HOME, 'lib', 'gfm2pdf')` (clone); `require 'pandoc'`
+  becomes `require 'gfm2pdf'`.
+- `lib/drawio.rb` and its functions: use `Gfm2Pdf::Drawio` (`require 'gfm2pdf/drawio'`), which raises errors instead
+  of exiting. Migration: `tab_names(file)` becomes `Gfm2Pdf::Drawio.tabs(file)`, `export_tab(file, image, *options)`
+  becomes `Gfm2Pdf::Drawio.export(file, image, options, force: true)`, `drawio_path` becomes
+  `Gfm2Pdf::Drawio.executable`, `list_images(file, format)` becomes `puts(Gfm2Pdf::Drawio.images(file, format))`.
+- Scripts: `ruby $GFM2PDF_HOME/lib/pandoc.rb <command>` becomes `gfm2pdf <command>` (gem) or
+  `ruby $GFM2PDF_HOME/exe/gfm2pdf <command>` (clone), `ruby $GFM2PDF_HOME/lib/drawio.rb list|export` becomes
+  `gfm2pdf drawio list|export`.
+
 ### Changed
 
 - Figures: one caption, the manual caption (paragraph `Figure <number> ...` just after the image, as shown by GitHub)
@@ -80,10 +77,7 @@ Released: [Place date of release here]
 
 - draw.io: an image that draw.io desktop does not write is an error with the output of draw.io, e.g. for an empty
   tab draw.io exits 0 with `Error: Export failed`: the image is removed before the export, so an older one is not
-  taken for the new one.
-- Themes: a folder named like the theme with none of the files of a theme is skipped, by `GFM2PDF_THEME` (and
-  `Gfm2Pdf.theme_folder`) as by `gfm2pdf themes`: the next folder of the theme path with this theme wins. If there is
-  none, the error lists the folders skipped.
+  taken for the new one. `export_tab` of `lib/drawio.rb` does the same, unlike 1.0.
 - PDF: remote images (`![alt](https://...)`) are downloaded, Typst has no network access.
 - PDF with LaTeX: characters missing in the main fonts and in the emoji font, e.g. `●`, are shown with DejaVu Sans,
   or DejaVu Sans Mono in code (TeX Live), instead of being dropped.

@@ -66,7 +66,7 @@ module Gfm2Pdf
   end
 
   # Files the generated documents depend on, e.g. for `make`
-  # @param theme [String, nil] Theme name, see #theme_folder
+  # @param theme [String, Pathname, nil] Theme folder, see #theme_folder
   # @return [Array<Pathname>]
   def dependencies(theme = default_theme)
     files = ROOT.glob("{#{DATA_FOLDERS.join(',')}}/**/*").push(Pathname.new(__FILE__).expand_path)
@@ -79,7 +79,7 @@ module Gfm2Pdf
   # its options (#options_file), and the files of the toolchain and of the theme (#dependencies)
   # @param md     [String, Pathname] Markdown file
   # @param output [String, Pathname] Generated document
-  # @param theme  [String, nil]      Theme name, see #theme_folder
+  # @param theme  [String, Pathname, nil] Theme folder, see #theme_folder
   # @return [Boolean] false if the document does not exist
   def uptodate?(md, output, theme: default_theme)
     output = Pathname.new(output)
@@ -135,41 +135,37 @@ module Gfm2Pdf
     end
   end
 
-  # Theme name from env var `GFM2PDF_THEME`
+  # Theme folder from env var `GFM2PDF_THEME`
   # @return [String, nil] nil if not set
   def default_theme
     theme = ENV.fetch('GFM2PDF_THEME', '')
     theme.empty? ? nil : theme
   end
 
-  # @param folders [Array<String, Pathname>, nil] Folders searched for themes, in order, relative ones to the current
-  #   directory; nil for the default, see #theme_path
-  def theme_path=(folders)
-    @theme_path = folders&.map { |folder| Pathname.new(folder) }
-  end
-
-  # Folders searched for themes, in order: set by `theme_path=`, else env var `GFM2PDF_THEME_PATH` (separator
-  # `File::PATH_SEPARATOR`), else the current directory
-  # @return [Array<Pathname>] Absolute paths
-  def theme_path
-    folders = @theme_path || ENV.fetch('GFM2PDF_THEME_PATH', '').split(File::PATH_SEPARATOR).reject(&:empty?)
-    folders = ['.'] if folders.empty?
-    folders.map { |folder| Pathname.new(folder).expand_path }
-  end
-
   # Theme folder: cover, fonts, any pandoc option, see README.md
-  # @param theme [String, nil] Theme name: name of a folder searched in #theme_path, the first one that is a theme
-  #   (#theme?), as #themes
+  # @param theme [String, Pathname, nil] Path to the theme folder, relative ones to the current directory
   # @return [Pathname, nil] Absolute path, nil if no theme
-  # @raise [ArgumentError] if the theme is a path, or is not found
+  # @raise [ArgumentError] if the folder does not exist
   def theme_folder(theme)
-    return if theme.nil? || theme.to_s.empty?
-    name = theme.to_s
-    path = theme_path
-    searched = "searched in: #{path.join(File::PATH_SEPARATOR)}, set GFM2PDF_THEME_PATH to the folders of the themes"
-    is_path = [File::SEPARATOR, File::ALT_SEPARATOR].compact.any? { |separator| name.include?(separator) } || %w[. ..].include?(name)
+    return if theme.nil?
+    folder = Pathname.new(theme).expand_path
+    raise ArgumentError, "Theme folder not found: #{folder}" unless folder.directory?
+    folder
+  end
+
+  # Find a theme by name in folders, for tools that select a theme by name (e.g. a plugin): the first folder
+  # `<path>/<name>` that is a theme (#theme?), as #themes
+  # @param name  [String]                  Theme name: name of a folder, not a path
+  # @param paths [Array<String, Pathname>] Folders searched, in order, relative ones to the current directory
+  # @return [Pathname] Absolute path of the theme folder, e.g. for the `theme:` of #markdown_to_pdf
+  # @raise [ArgumentError] if the name is a path, or the theme is not found
+  def find_theme(name, paths)
+    name = name.to_s
+    paths = Array(paths).map { |dir| Pathname.new(dir).expand_path }
+    searched = "searched in: #{paths.join(File::PATH_SEPARATOR)}"
+    is_path = name.empty? || [File::SEPARATOR, File::ALT_SEPARATOR].compact.any? { |separator| name.include?(separator) } || %w[. ..].include?(name)
     raise ArgumentError, "Theme: a name is expected, not a path: #{name}, #{searched}" if is_path
-    candidates = path.map { |dir| dir / name }.select(&:directory?)
+    candidates = paths.map { |dir| dir / name }.select(&:directory?)
     folder = candidates.find { |candidate| theme?(candidate) }
     return folder unless folder.nil?
     # Folders named like the theme, without theme file
@@ -189,14 +185,14 @@ module Gfm2Pdf
   THEME_FILES = %w[latex.yaml typst.yaml html.yaml cover.tex cover.typ].freeze
 
   # Themes found in folders: a theme is a folder with at least one of THEME_FILES (#theme?). A name in several folders:
-  # the first one that is a theme, as #theme_folder. Folders that do not exist are ignored.
-  # @param path [Array<Pathname>] Folders searched, see #theme_path
+  # the first one that is a theme, as #find_theme. Folders that do not exist are ignored.
+  # @param paths [Array<String, Pathname>] Folders searched, in order, relative ones to the current directory
   # @return [Array<Hash>] By name, keys: `name` [String], `folder` [Pathname] (absolute), `files` [Array<String>]
   #   (THEME_FILES present), `outputs` [Array<String>] (`latex`, `typst`, `html`, with a file of the theme)
-  def themes(path = theme_path)
+  def themes(paths = [Pathname.pwd])
     seen = Set.new
     found = []
-    path.map { |dir| Pathname.new(dir).expand_path }.select(&:directory?).each do |dir|
+    Array(paths).map { |dir| Pathname.new(dir).expand_path }.select(&:directory?).each do |dir|
       dir.children.select(&:directory?).sort.each do |folder|
         name = folder.basename.to_s
         next if name.start_with?('.') || !theme?(folder) || !seen.add?(name)
@@ -538,17 +534,17 @@ module Gfm2Pdf
 
   # Summary of a generation, returned by #markdown_to_pdf and #markdown_to_html
   # @param output [Pathname]    Generated document
-  # @param theme  [String, nil] Theme name
+  # @param theme  [Pathname, nil] Theme folder
   # @param mode   [String]      Mode of generation
   # @param start  [Float]       Start time, monotonic clock
   # @param engine [String, nil] PDF engine, nil for HTML
-  # @return [Hash] Keys: `output` [Pathname, nil] (nil if not written), `engine` [String] (PDF only), `theme` [String, nil]
-  #   (name), `mode` [String], `seconds` [Float] (duration)
+  # @return [Hash] Keys: `output` [Pathname, nil] (nil if not written), `engine` [String] (PDF only), `theme` [Pathname, nil]
+  #   (absolute folder), `mode` [String], `seconds` [Float] (duration)
   def summary(output, theme, mode, start, engine = nil)
     {
       'output'  => (output if output.exist?),
       'engine'  => engine,
-      'theme'   => theme.nil? || theme.to_s.empty? ? nil : theme.to_s,
+      'theme'   => theme,
       'mode'    => mode,
       'seconds' => (Process.clock_gettime(Process::CLOCK_MONOTONIC) - start).round(3)
     }.tap { |result| result.delete('engine') if engine.nil? }
@@ -559,7 +555,7 @@ module Gfm2Pdf
   # @param md     [Pathname] Path to Markdown file
   # @param pdf    [Pathname] Path to output PDF file
   # @param engine [String]   PDF engine: `latex` or `typst`
-  # @param theme  [String, nil] Theme name, see #theme_folder
+  # @param theme  [String, Pathname, nil] Theme folder, see #theme_folder
   # @param mode   [String]   Mode of generation, see with_mode
   # @param inputs [Hash]     Extra `--input` key-value pairs for `typst compile` (Typst engine only), e.g. `{"product-name" => "IBM Aspera on Cloud"}`
   # @return [Hash] Summary: `output`, `engine`, `theme`, `mode`, `seconds`, see #summary
@@ -583,7 +579,7 @@ module Gfm2Pdf
         end
       end
     end
-    summary(pdf, theme, mode, start, engine)
+    summary(pdf, folder, mode, start, engine)
   end
 
   # @param source [Pathname] Markdown file
@@ -651,7 +647,7 @@ module Gfm2Pdf
   # Generate HTML from Markdown, modes as #markdown_to_pdf
   # @param md   [Pathname] Path to Markdown file
   # @param html [Pathname] Path to output HTML file
-  # @param theme [String, nil] Theme name, see #theme_folder
+  # @param theme [String, Pathname, nil] Theme folder, see #theme_folder
   # @param mode  [String]   Mode of generation, see with_mode
   # @return [Hash] Summary: `output`, `theme`, `mode`, `seconds`, see #summary
   def markdown_to_html(md:, html:, theme: default_theme, mode: default_mode)
@@ -665,7 +661,7 @@ module Gfm2Pdf
         run('pandoc', *mode_args, *defaults.map { |f| "--defaults=#{f}" }, "--output=#{html}", source)
       end
     end
-    summary(html, theme, mode, start)
+    summary(html, folder, mode, start)
   end
 
   # Collect heading identifiers and internal link targets (`#anchor`) of a Markdown file, as parsed by pandoc
@@ -846,7 +842,7 @@ module Gfm2Pdf
   end
 
   # Check that the version of the toolchain meets the requirement of a project
-  # @param requirement [String] RubyGems syntax, e.g. `~> 2.0`, or a range: `>= 1.1, < 3`
+  # @param requirement [String] RubyGems syntax, e.g. `~> 1.0`, or a range: `>= 1.1, < 3`
   # @raise [RuntimeError] if the version does not meet it
   # @raise [ArgumentError] if the requirement is not valid
   def check_version(requirement)
