@@ -3,6 +3,7 @@
 #   DRAWIO_FILE     the .drawio file, e.g. images/diagrams.drawio
 #   DRAWIO_FORMAT   image format (default: svg)
 #   DRAWIO_OPTIONS  draw.io CLI options (default: --scale 2)
+# Env var GFM2PDF_DRAWIO: draw.io desktop executable (default: the application installed, or drawio in the PATH)
 # Defines DRAWIO_IMAGES (one image per tab, next to the drawio file, named after the tab) and the target `diagrams`.
 # For SVG, DRAWIO_IMAGES also has a PDF of each tab, used instead of the SVG in PDF documents.
 DIR_DRAWIO_MAK := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))

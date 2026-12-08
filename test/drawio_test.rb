@@ -33,7 +33,85 @@ class DrawioTest < Minitest::Test
     svg = '<svg><g/><switch><g requiredFeatures="http://www.w3.org/TR/SVG11/feature#Extensibility"/>' \
       '<a transform="translate(0,-5)" xlink:href="https://www.drawio.com/doc/faq/svg-export-text-problems" target="_blank">' \
       '<text text-anchor="middle" font-size="10px" x="50%" y="100%">Text is not SVG - cannot display</text></a></switch></svg>'
-    assert_equal('<svg><g/></svg>', svg.sub(SVG_TEXT_WARNING, ''))
+    assert_equal('<svg><g/></svg>', svg.sub(Gfm2Pdf::Drawio::SVG_TEXT_WARNING, ''))
+  end
+
+  # Loads without lib/pandoc.rb, its script uses only the module
+  def test_standalone
+    out, err, status = Open3.capture3('ruby', '-e', "require '#{ROOT / 'lib/drawio'}'; p Gfm2Pdf::Drawio.tabs(ARGV[0]); p defined?(tab_names)", (FIXTURES / 'diagrams.drawio').to_s)
+    assert(status.success?, err)
+    assert_equal(%(["topology", "flow"]\nnil\n), out)
+  end
+
+  def test_tabs_and_images
+    assert_equal(%w[topology flow], Gfm2Pdf::Drawio.tabs(FIXTURES / 'diagrams.drawio'))
+    assert_equal(
+      %w[topology.svg flow.svg topology.pdf flow.pdf].map { |name| FIXTURES / name },
+      Gfm2Pdf::Drawio.images(FIXTURES / 'diagrams.drawio', %w[svg pdf])
+    )
+    Dir.chdir(FIXTURES) { assert_equal([Pathname.new('topology.png'), Pathname.new('flow.png')], Gfm2Pdf::Drawio.images('diagrams.drawio', 'png')) }
+  end
+
+  # Fake draw.io desktop: writes its arguments to the output file, and an SVG text warning
+  # @yieldparam dir    [Pathname] Copy of the fixtures
+  # @yieldparam script [Pathname] Fake executable
+  def with_fake_drawio
+    with_fixtures do |dir|
+      script = dir / 'fake-drawio'
+      script.write(<<~SH)
+        #!/bin/sh
+        args="$*"
+        while [ $# -gt 0 ]; do case "$1" in --output) o=$2; shift;; esac; shift; done
+        printf '<svg>%s<switch><g requiredFeatures="x"/><a href="svg-export-text-problems">Text</a></switch></svg>' "$args" > "$o"
+      SH
+      script.chmod(0o755)
+      yield(dir, script)
+    ensure
+      Gfm2Pdf::Drawio.executable = nil
+    end
+  end
+
+  def test_export
+    with_fake_drawio do |dir, script|
+      drawio = dir / 'diagrams.drawio'
+      Gfm2Pdf::Drawio.executable = script.to_s
+      svg = dir / 'flow.svg'
+      assert(Gfm2Pdf::Drawio.export(drawio, svg))
+      assert_equal("<svg>--export --page-index 1 --scale 2 --output #{svg} #{drawio}</svg>", svg.read, 'warning removed')
+      pdf = dir / 'topology.pdf'
+      assert(Gfm2Pdf::Drawio.export(drawio, pdf, %w[--border 1]))
+      assert_includes(pdf.read, "--export --page-index 0 --border 1 --crop --output #{pdf} #{drawio}")
+      # up to date: not exported, unless forced
+      assert_equal(false, Gfm2Pdf::Drawio.export(drawio, svg))
+      File.utime(Time.now - 60, Time.now - 60, svg)
+      svg.write('older')
+      File.utime(Time.now - 60, Time.now - 60, svg)
+      assert(Gfm2Pdf::Drawio.export(drawio, svg))
+      assert(Gfm2Pdf::Drawio.export(drawio, svg, force: true))
+      error = assert_raises(ArgumentError) { Gfm2Pdf::Drawio.export(drawio, dir / 'missing.svg') }
+      assert_equal("tab not found: missing in #{drawio}", error.message)
+    end
+  end
+
+  def test_executable
+    with_fake_drawio do |dir, script|
+      with_env('GFM2PDF_DRAWIO' => script.to_s) do
+        assert_equal(script.to_s, Gfm2Pdf::Drawio.executable)
+        Gfm2Pdf::Drawio.executable = '/nonexistent/drawio'
+        assert_equal('/nonexistent/drawio', Gfm2Pdf::Drawio.executable)
+        error = assert_raises(RuntimeError) { Gfm2Pdf::Drawio.export(dir / 'diagrams.drawio', dir / 'flow.svg') }
+        assert_match(%r{draw.io desktop not found: /nonexistent/drawio: .*set GFM2PDF_DRAWIO}, error.message)
+        Gfm2Pdf::Drawio.executable = nil
+        # script: same arguments, same output as draw.io
+        out, err, status = drawio('export', 'diagrams.drawio', 'flow.svg', '--scale', '2', chdir: dir)
+        assert(status.success?, err)
+        assert_equal("diagrams.drawio -> flow.svg\n", out)
+        assert_includes((dir / 'flow.svg').read, '--page-index 1 --scale 2 --output flow.svg diagrams.drawio')
+        _out, err, status = drawio('export', 'diagrams.drawio', 'missing.svg', chdir: dir)
+        refute(status.success?)
+        assert_equal("tab not found: missing in diagrams.drawio\n", err)
+      end
+    end
   end
 
   def test_make_images_with_pdf_for_svg
@@ -60,7 +138,7 @@ class DrawioTest < Minitest::Test
 
   # With draw.io desktop: the PDF is cropped to the diagram, with the text of the HTML labels
   def test_export_pdf
-    skip('draw.io desktop not found') if drawio_path.nil?
+    skip('draw.io desktop not found') if Gfm2Pdf::Drawio.executable.nil?
     require_command('pdfinfo')
     with_fixtures do |dir|
       _out, err, status = drawio('export', 'diagrams.drawio', 'topology.pdf', chdir: dir)

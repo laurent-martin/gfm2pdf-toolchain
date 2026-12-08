@@ -9,6 +9,7 @@ require_relative '../lib/pandoc'
 Gfm2Pdf.log.level = ENV.fetch('GFM2PDF_LOG_LEVEL', 'warn')
 # Tests give the theme and the mode explicitly, not the ones of the environment
 ENV.delete('GFM2PDF_THEME')
+ENV.delete('GFM2PDF_THEME_PATH')
 ENV.delete('GFM2PDF_MODE')
 
 module TestHelper
@@ -118,6 +119,25 @@ module TestHelper
     out, status = Open3.capture2('pdffonts', pdf.to_s)
     assert(status.success?)
     out
+  end
+
+  # Call the block with folders of themes, then restore the default ones
+  # @param folders [Array<Pathname>] Folders of themes, see Gfm2Pdf.theme_path
+  def with_theme_path(*folders)
+    Gfm2Pdf.theme_path = folders
+    yield
+  ensure
+    Gfm2Pdf.theme_path = nil
+  end
+
+  # Call the block with env vars, then restore them
+  # @param vars [Hash<String,String>] Env vars, nil to delete one
+  def with_env(vars)
+    saved = vars.keys.to_h { |name| [name, ENV.fetch(name, nil)] }
+    vars.each { |name, value| ENV[name] = value }
+    yield
+  ensure
+    saved&.each { |name, value| ENV[name] = value }
   end
 
   # Call the block with a temporary copy of the fixtures folder

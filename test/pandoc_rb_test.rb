@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative 'test_helper'
+require 'stringio'
 require 'yaml'
 
 # Functions of lib/pandoc.rb, without PDF engine
@@ -231,13 +232,153 @@ class PandocRbTest < Minitest::Test
     ENV.delete('GFM2PDF_MMDC')
   end
 
+  # The command of the writer wins over the env var, as a command line or a list of arguments
+  def test_mmdc
+    with_fake_mmdc do |folder|
+      script = ENV.fetch('GFM2PDF_MMDC')
+      assert_equal(script, Gfm2Pdf.mmdc)
+      with_env('GFM2PDF_MMDC' => '/nonexistent/mmdc') do
+        [script, [script]].each do |command|
+          Gfm2Pdf.mmdc = command
+          assert_equal(command, Gfm2Pdf.mmdc)
+          text = Gfm2Pdf.render_mermaid("```mermaid\ngraph TD\n```\n", folder, 'svg')
+          assert_match(/^rendered$/, Pathname.new(text[/\((.*)\)/, 1]).read)
+        end
+        Gfm2Pdf.mmdc = nil
+        assert_equal('/nonexistent/mmdc', Gfm2Pdf.mmdc)
+      end
+    end
+  ensure
+    Gfm2Pdf.mmdc = nil
+  end
+
+  # Messages go to the logger of the caller
+  def test_log_writer
+    saved = Gfm2Pdf.log
+    out = StringIO.new
+    Gfm2Pdf.log = Logger.new(out, level: :info)
+    Gfm2Pdf.check_markdown_anchors(FIXTURES / 'sample.md')
+    assert_includes(out.string, 'internal links OK')
+  ensure
+    Gfm2Pdf.log = saved
+  end
+
   def test_dependencies
     deps = Gfm2Pdf.dependencies(nil)
     %w[common/defaults.yaml latex/pdf_in_header.tex typst/report.typ lib/pandoc.rb].each do |file|
       assert_includes(deps, ROOT / file)
     end
     assert(deps.all?(&:file?))
-    assert_includes(Gfm2Pdf.dependencies(FIXTURES / 'theme'), FIXTURES / 'theme/cover.typ')
+    assert_includes(with_theme_path(FIXTURES) { Gfm2Pdf.dependencies('theme') }, FIXTURES / 'theme/cover.typ')
+  end
+
+  # Same rule as make: not older than the Markdown file, its options file, the toolchain and the theme
+  def test_uptodate
+    Dir.mktmpdir do |dir|
+      dir = Pathname.new(dir)
+      md = dir / 'doc.md'
+      md.write('# Doc')
+      output = dir / 'doc.pdf'
+      refute(Gfm2Pdf.uptodate?(md, output, theme: nil), 'no output')
+      past = Time.now - (365 * 24 * 3600)
+      File.utime(past, past, md)
+      output.write('pdf')
+      # as old as the newest file of the toolchain
+      newest = Gfm2Pdf.dependencies(nil).map(&:mtime).max
+      File.utime(newest, newest, output)
+      assert(Gfm2Pdf.uptodate?(md, output, theme: nil))
+      File.utime(past - 1, past - 1, output)
+      refute(Gfm2Pdf.uptodate?(md, output, theme: nil), 'toolchain newer')
+      File.utime(newest, newest, output)
+      md.write('# Doc changed')
+      refute(Gfm2Pdf.uptodate?(md, output, theme: nil), 'Markdown file newer')
+      File.utime(past, past, md)
+      Gfm2Pdf.options_file(md).write("common:\n")
+      refute(Gfm2Pdf.uptodate?(md, output, theme: nil), 'options file newer')
+      Gfm2Pdf.options_file(md).delete
+      FileUtils.cp_r(FIXTURES / 'theme', dir / 'theme')
+      with_theme_path(dir) do
+        refute(Gfm2Pdf.uptodate?(md, output, theme: 'theme'), 'theme newer')
+        with_env('GFM2PDF_THEME' => 'theme') { refute(Gfm2Pdf.uptodate?(md, output), 'theme of the env var') }
+      end
+    end
+  end
+
+  # Folders with themes `<name>/latex.yaml`
+  # @param names [Hash<String,Array<String>>] Theme names by folder
+  # @yieldparam dir [Pathname] Folder with the folders
+  def with_theme_folders(names)
+    Dir.mktmpdir do |dir|
+      dir = Pathname.new(dir)
+      names.each do |folder, list|
+        list.each { |name| (dir / folder / name).mkpath.then { (dir / folder / name / 'latex.yaml').write("variables: {}\n") } }
+      end
+      yield(dir)
+    end
+  end
+
+  def test_theme_path
+    with_env('GFM2PDF_THEME_PATH' => nil) { assert_equal([Pathname.pwd], Gfm2Pdf.theme_path) }
+    with_env('GFM2PDF_THEME_PATH' => '') { assert_equal([Pathname.pwd], Gfm2Pdf.theme_path) }
+    with_env('GFM2PDF_THEME_PATH' => ['a', '/b', ''].join(File::PATH_SEPARATOR)) do
+      assert_equal([Pathname.pwd / 'a', Pathname.new('/b')], Gfm2Pdf.theme_path)
+      # the writer wins over the env var
+      with_theme_path('/c') { assert_equal([Pathname.new('/c')], Gfm2Pdf.theme_path) }
+      assert_equal([Pathname.pwd / 'a', Pathname.new('/b')], Gfm2Pdf.theme_path)
+    end
+  end
+
+  # The first folder of the path with the theme wins, relative folders are relative to the current directory
+  def test_theme_folder_order
+    with_theme_folders('a' => %w[x], 'b' => %w[x y]) do |dir|
+      with_theme_path(dir / 'missing', dir / 'a', dir / 'b') do
+        assert_equal(dir / 'a/x', Gfm2Pdf.theme_folder('x'))
+        assert_equal(dir / 'b/y', Gfm2Pdf.theme_folder('y'))
+        assert_nil(Gfm2Pdf.theme_folder(nil))
+        assert_nil(Gfm2Pdf.theme_folder(''))
+      end
+      with_env('GFM2PDF_THEME_PATH' => %w[b a].join(File::PATH_SEPARATOR)) do
+        Dir.chdir(dir) { assert_equal((dir / 'b/x').realpath, Gfm2Pdf.theme_folder('x').realpath) }
+      end
+    end
+  end
+
+  def test_theme_path_refused
+    with_theme_path(FIXTURES) do
+      ['fixtures/theme', (FIXTURES / 'theme').to_s, FIXTURES / 'theme', '.', '..'].each do |theme|
+        error = assert_raises(ArgumentError) { Gfm2Pdf.theme_folder(theme) }
+        assert_includes(error.message, "a name is expected, not a path: #{theme}")
+        assert_includes(error.message, 'GFM2PDF_THEME_PATH')
+      end
+    end
+  end
+
+  def test_themes
+    with_theme_path(FIXTURES) do
+      assert_equal(
+        [
+          {'name' => 'theme', 'folder' => FIXTURES / 'theme', 'files' => %w[latex.yaml typst.yaml cover.tex cover.typ], 'outputs' => %w[latex typst]},
+          {'name' => 'theme_cover', 'folder' => FIXTURES / 'theme_cover', 'files' => %w[cover.tex cover.typ], 'outputs' => %w[latex typst]}
+        ],
+        Gfm2Pdf.themes
+      )
+    end
+    # first folder only for a name, folders without theme file are not themes, missing folders are ignored
+    with_theme_folders('a' => %w[x], 'b' => %w[x y]) do |dir|
+      (dir / 'b/empty').mkpath
+      (dir / 'b/html_only').mkpath
+      (dir / 'b/html_only/html.yaml').write("css: x.css\n")
+      themes = Gfm2Pdf.themes([dir / 'missing', dir / 'a', dir / 'b'])
+      assert_equal(%w[html_only x y], themes.map { |theme| theme['name'] })
+      assert_equal(dir / 'a/x', themes[1]['folder'])
+      assert_equal(%w[html], themes[0]['outputs'])
+    end
+  end
+
+  def test_cli_themes
+    out, err, status = Open3.capture3({'GFM2PDF_THEME_PATH' => FIXTURES.to_s}, 'ruby', (ROOT / 'lib/pandoc.rb').to_s, 'themes')
+    assert(status.success?, err)
+    assert_equal("theme\t#{FIXTURES / 'theme'}\tlatex,typst\ntheme_cover\t#{FIXTURES / 'theme_cover'}\tlatex,typst\n", out)
   end
 
   def test_default_theme
@@ -252,13 +393,18 @@ class PandocRbTest < Minitest::Test
   end
 
   def test_theme_not_found
-    error = assert_raises(ArgumentError) { Gfm2Pdf.markdown_to_pdf(md: FIXTURES / 'sample.md', pdf: 'out.pdf', theme: FIXTURES / 'missing') }
-    assert_includes(error.message, 'Theme folder not found')
+    with_theme_path(FIXTURES, FIXTURES / 'theme') do
+      error = assert_raises(ArgumentError) { Gfm2Pdf.markdown_to_pdf(md: FIXTURES / 'sample.md', pdf: 'out.pdf', theme: 'missing') }
+      assert_equal("Theme not found: missing, searched in: #{FIXTURES}#{File::PATH_SEPARATOR}#{FIXTURES / 'theme'}, set GFM2PDF_THEME_PATH to the folders of the themes", error.message)
+    end
+    _out, err, status = Open3.capture3({'GFM2PDF_THEME' => 'missing'}, 'ruby', (ROOT / 'lib/pandoc.rb').to_s, 'deps', chdir: FIXTURES.to_s)
+    refute(status.success?)
+    assert_includes(err, "Theme not found: missing, searched in: #{FIXTURES.realpath}")
   end
 
   # The options of the theme come after the ones of the toolchain, and before the ones of the document
   def test_theme_defaults
-    theme = FIXTURES / 'theme'
+    theme = with_theme_path(FIXTURES) { Gfm2Pdf.theme_folder('theme') }
     Gfm2Pdf.with_source(FIXTURES / 'sample.md', 'pdf', 'typst', theme: theme) do |_source, defaults, tmp|
       assert_equal([ROOT / 'common/defaults.yaml', ROOT / 'typst/defaults.yaml', theme / 'typst.yaml', tmp / 'options0.common.yaml'], defaults)
     end

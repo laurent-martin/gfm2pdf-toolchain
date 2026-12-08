@@ -26,7 +26,8 @@ class PdfTest < Minitest::Test
     with_fixtures do |dir|
       pdf = dir / 'out/sample.pdf'
       # mode check: the sample has no warnings
-      Gfm2Pdf.markdown_to_pdf(md: dir / 'sample.md', pdf: pdf, engine: engine, mode: 'check')
+      result = Gfm2Pdf.markdown_to_pdf(md: dir / 'sample.md', pdf: pdf, engine: engine, mode: 'check')
+      assert_equal({'output' => pdf, 'engine' => engine, 'theme' => nil, 'mode' => 'check'}, result.except('seconds'))
       text = pdf_text(pdf)
       EXPECTED.each { |expected| assert_includes(text, expected) }
       assert_equal(1, text.scan(CAPTION).length, text)
@@ -130,7 +131,8 @@ class PdfTest < Minitest::Test
       Gfm2Pdf.markdown_to_pdf(md: dir / 'sample.md', pdf: pdf, engine: engine)
       assert_empty(pdf_image_pages(pdf) & [1, pdf_pages(pdf)], 'no background without theme')
       refute_includes(pdf_fonts(pdf), font)
-      Gfm2Pdf.markdown_to_pdf(md: dir / 'sample.md', pdf: pdf, engine: engine, theme: dir / 'theme')
+      result = with_theme_path(dir) { Gfm2Pdf.markdown_to_pdf(md: dir / 'sample.md', pdf: pdf, engine: engine, theme: 'theme') }
+      assert_equal({'output' => pdf, 'engine' => engine, 'theme' => 'theme', 'mode' => 'build'}, result.except('seconds'))
       cover_pages = [1, pdf_pages(pdf)]
       assert_equal(cover_pages, pdf_image_pages(pdf) & cover_pages, 'background of the cover and last pages')
       assert_includes(pdf_fonts(pdf), font)
@@ -152,7 +154,7 @@ class PdfTest < Minitest::Test
   def check_theme_cover(engine)
     with_fixtures do |dir|
       pdf = dir / 'out/sample.pdf'
-      Gfm2Pdf.markdown_to_pdf(md: dir / 'sample.md', pdf: pdf, engine: engine, theme: dir / 'theme_cover')
+      with_theme_path(dir) { Gfm2Pdf.markdown_to_pdf(md: dir / 'sample.md', pdf: pdf, engine: engine, theme: 'theme_cover') }
       assert_equal([200, 20], pdf_image_size(pdf, 1), 'background of the cover')
       assert_equal([100, 10], pdf_image_size(pdf, pdf_pages(pdf)), 'background of the last page')
       left, top = pdf_word_position(pdf, 1, 'Theme')
@@ -177,7 +179,9 @@ class PdfTest < Minitest::Test
   def test_html
     with_fixtures do |dir|
       html = dir / 'sample.html'
-      Gfm2Pdf.markdown_to_html(md: dir / 'sample.md', html: html)
+      result = Gfm2Pdf.markdown_to_html(md: dir / 'sample.md', html: html)
+      assert_equal({'output' => html, 'theme' => nil, 'mode' => 'build'}, result.except('seconds'))
+      assert_kind_of(Float, result['seconds'])
       content = html.read
       assert_includes(content, '<div class="admonition note">')
       assert_includes(content, 'Hello from the sample')
@@ -232,16 +236,16 @@ class PdfTest < Minitest::Test
       # modes check and fix: also the documents up to date
       out, status = make.call('-n', 'GFM2PDF_MODE=check')
       assert(status.success?, out)
-      assert_match(%r{^GFM2PDF_ENGINE=latex GFM2PDF_THEME= GFM2PDF_MODE=check ruby \S+/lib/pandoc.rb pdf sample.md sample.pdf$}, out)
+      assert_match(%r{^GFM2PDF_ENGINE=latex GFM2PDF_THEME= GFM2PDF_THEME_PATH= GFM2PDF_MODE=check ruby \S+/lib/pandoc.rb pdf sample.md sample.pdf$}, out)
       # engine per target
       FileUtils.cp(dir / 'sample.md', dir / 'other.md')
       out, status = make.call('-n', 'other.pdf')
       assert(status.success?, out)
-      assert_match(%r{^GFM2PDF_ENGINE=typst GFM2PDF_THEME= GFM2PDF_MODE=build ruby \S+/lib/pandoc.rb pdf other.md other.pdf$}, out)
+      assert_match(%r{^GFM2PDF_ENGINE=typst GFM2PDF_THEME= GFM2PDF_THEME_PATH= GFM2PDF_MODE=build ruby \S+/lib/pandoc.rb pdf other.md other.pdf$}, out)
       # theme: given to pandoc.rb, its files are dependencies
       out, status = make.call('-n', 'other.pdf', 'GFM2PDF_THEME=theme')
       assert(status.success?, out)
-      assert_match(/^GFM2PDF_ENGINE=typst GFM2PDF_THEME=theme GFM2PDF_MODE=build ruby /, out)
+      assert_match(/^GFM2PDF_ENGINE=typst GFM2PDF_THEME=theme GFM2PDF_THEME_PATH= GFM2PDF_MODE=build ruby /, out)
       out, status = make.call('show-deps', 'GFM2PDF_THEME=theme')
       assert(status.success?, out)
       assert_match(%r{/theme/cover\.tex\b}, out)
@@ -249,6 +253,34 @@ class PdfTest < Minitest::Test
       out, status = make.call('show-dir')
       assert(status.success?, out)
       assert_equal("dir=#{ROOT}\n", out)
+    end
+  end
+
+  # Theme by name, in the folders of GFM2PDF_THEME_PATH, relative to the folder of the Makefile
+  def test_make_theme_path
+    require_command('make')
+    with_fixtures do |dir|
+      (dir / 'themes').mkpath
+      FileUtils.mv(dir / 'theme', dir / 'themes/corporate')
+      (dir / 'Makefile').write(<<~MAKEFILE)
+        GFM2PDF_THEME ?= corporate
+        GFM2PDF_THEME_PATH ?= other:themes
+        include #{ROOT}/pandoc.mak
+        $(eval $(call markdown_to_html,sample.md,sample.html))
+        show-deps:
+        \t@echo "$(GFM2PDF_DEPS)"
+      MAKEFILE
+      make = ->(*args) { Open3.capture2e('make', *args, chdir: dir.to_s) }
+      out, status = make.call('show-deps')
+      assert(status.success?, out)
+      assert_match(%r{/themes/corporate/cover\.tex\b}, out)
+      out, status = make.call('-n', 'sample.pdf', 'sample.html')
+      assert(status.success?, out)
+      assert_match(/^GFM2PDF_ENGINE=latex GFM2PDF_THEME=corporate GFM2PDF_THEME_PATH=other:themes GFM2PDF_MODE=build ruby /, out)
+      assert_match(/^GFM2PDF_THEME=corporate GFM2PDF_THEME_PATH=other:themes GFM2PDF_MODE=build ruby \S+ html sample.md sample.html$/, out)
+      # former value: a path
+      out, _status = make.call('show-deps', 'GFM2PDF_THEME=themes/corporate')
+      assert_includes(out, 'Theme: a name is expected, not a path: themes/corporate')
     end
   end
 end

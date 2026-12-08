@@ -66,6 +66,7 @@ ruby $GFM2PDF_HOME/lib/pandoc.rb html README.md README.html
 ruby $GFM2PDF_HOME/lib/pandoc.rb check-anchors README.md
 ruby $GFM2PDF_HOME/lib/pandoc.rb renumber-figures README.md
 ruby $GFM2PDF_HOME/lib/pandoc.rb deps
+ruby $GFM2PDF_HOME/lib/pandoc.rb themes
 ruby $GFM2PDF_HOME/lib/pandoc.rb version
 ```
 
@@ -77,6 +78,7 @@ the mentions it cannot renumber: number of several figures, or of none. Review t
 It changes nothing if a mention it cannot renumber would then refer to another figure, e.g. a caption `Figure 2` of
 code (not a figure) between figures 1 and 3: rename it first, e.g. `Listing 2`.
 `deps` lists the files of the toolchain and of the theme: `pandoc.mak` makes the generated documents depend on them.
+`themes` lists the [themes](#themes) found in `GFM2PDF_THEME_PATH`.
 
 Messages go to stderr, set `GFM2PDF_LOG_LEVEL` (`debug`, `info`, `warn`, `error`) to change the level (default:
 `info`).
@@ -168,7 +170,7 @@ In the comment and in the file: section `common`, then `pdf` or `html`, then `la
 
 The toolchain has no branding: by default, the cover and last pages have no background, and the fonts are the ones
 that come with the PDF engine. A theme gives the look of the documents of a project, or of several projects. It is a
-folder, e.g. in the repository of a project, with any of these files:
+folder, e.g. in the repository of a project, with at least one of these files:
 
 | File | Content |
 | --- | --- |
@@ -186,13 +188,26 @@ Images in `cover.tex` and `cover.typ` are relative to the folder of the theme.
 | Background of the last page | redefines `\gfmlastbackground` | `last-background` | the one of the cover page |
 | Text of the cover page | redefines `\maketitle`, with `\@title`, `\@author` and `\@date` | `cover-text(title: none, subtitle: none, authors: (), date: none)`, on a page without margins | centered |
 
-Select the theme with the env var or `make` variable `GFM2PDF_THEME`. In a `Makefile`, set it before including
-`pandoc.mak`, so that the files of the theme are dependencies of the documents, and with `?=`, so that the env var
-overrides it:
+A theme has a name: the name of its folder. The folders of the themes are in the theme path, the env var or `make`
+variable `GFM2PDF_THEME_PATH`: folders separated by `:` (`;` on Windows), relative ones to the current directory
+(with `make`: the folder of the `Makefile`). Default: the current directory. The first folder with a folder named like
+the theme wins. A folder of the path that does not exist is ignored.
+
+Select the theme by name with the env var or `make` variable `GFM2PDF_THEME`. A path, or a name not found, is an error
+that lists the folders searched. In a `Makefile`, set both before including `pandoc.mak`, so that the files of the
+theme are dependencies of the documents, and with `?=`, so that the env vars override them:
 
 ```makefile
+GFM2PDF_THEME_PATH ?= doc
 GFM2PDF_THEME ?= pdf_theme
 include $(GFM2PDF_HOME)/pandoc.mak
+```
+
+`pandoc.rb themes` lists the themes found in the theme path: name, folder, and outputs (`latex`, `typst`, `html`) with
+a file of the theme. A name in several folders is listed once, with the folder used.
+
+```shell
+GFM2PDF_THEME_PATH=$HOME/themes:doc ruby $GFM2PDF_HOME/lib/pandoc.rb themes
 ```
 
 Example of a theme, with images at the top and bottom of the cover and last pages, and other fonts:
@@ -330,7 +345,8 @@ README.pdf: $(DRAWIO_IMAGES)
 ```
 
 Optional variables, set before the `include`: `DRAWIO_FORMAT` (default: `svg`), `DRAWIO_OPTIONS` (draw.io CLI
-options, default: `--scale 2`).
+options, default: `--scale 2`). The env var `GFM2PDF_DRAWIO` is the draw.io desktop executable (default: the
+application installed, or `drawio` in the PATH).
 
 ## Diagrams (Mermaid)
 
@@ -365,6 +381,27 @@ is the only source, and GitHub shows the same diagram.
   generation fails with the message of `mmdc`.
 - Each diagram starts a browser: about a second per diagram.
 
+## Ruby API
+
+Other tools, e.g. a `rake` task, use the toolchain in Ruby, without `make`. `lib/pandoc.rb` (module `Gfm2Pdf`) and
+`lib/drawio.rb` (module `Gfm2Pdf::Drawio`) need only the Ruby standard library, and load separately.
+
+| Method | Does |
+| --- | --- |
+| `Gfm2Pdf.markdown_to_pdf(md:, pdf:, engine:, theme:, mode:)` | Markdown to PDF, returns a summary: `{'output', 'engine', 'theme', 'mode', 'seconds'}` |
+| `Gfm2Pdf.markdown_to_html(md:, html:, theme:, mode:)` | Markdown to HTML, same summary without `engine` |
+| `Gfm2Pdf.uptodate?(md, output, theme:)` | the output is not older than the Markdown file, its options file, the toolchain and the theme: same rule as `make` |
+| `Gfm2Pdf.themes`, `Gfm2Pdf.theme_folder(name)` | themes of the theme path: `{'name', 'folder', 'files', 'outputs'}`, folder of a theme |
+| `Gfm2Pdf.dependencies(theme)` | files of the toolchain and of the theme |
+| `Gfm2Pdf.check_version(requirement)` | see [Versions](#versions) |
+| `Gfm2Pdf::Drawio.tabs(file)`, `.images(file, formats)` | tab names, images of the tabs (`Pathname`) |
+| `Gfm2Pdf::Drawio.export(file, image, options, force: false)` | export a tab, `false` if the image is up to date |
+
+Arguments not given come from the env vars: `GFM2PDF_ENGINE`, `GFM2PDF_THEME`, `GFM2PDF_MODE`. Settings with a writer,
+default from an env var: `Gfm2Pdf.theme_path=` (`GFM2PDF_THEME_PATH`), `Gfm2Pdf.mmdc=` (`GFM2PDF_MMDC`),
+`Gfm2Pdf::Drawio.executable=` (`GFM2PDF_DRAWIO`), and `Gfm2Pdf.log=`, a `Logger` (default: stderr,
+`GFM2PDF_LOG_LEVEL`). Errors are exceptions. In mode `check`, a warning raises an error and the output is removed.
+
 ## Versions
 
 The version is in the file `VERSION`: `X.Y.Z` for a release, tagged `vX.Y.Z`, and `X.Y.Z.pre` between releases, on
@@ -380,13 +417,13 @@ A project uses a version of the toolchain, in `GFM2PDF_HOME`: e.g. a copy shared
 checkout at a tag. It can check that this version meets its requirement:
 
 ```makefile
-GFM2PDF_VERSION_REQUIRED ?= ~> 1.0
+GFM2PDF_VERSION_REQUIRED ?= ~> 2.0
 include $(GFM2PDF_HOME)/pandoc.mak
 ```
 
-In Ruby: `Gfm2Pdf.check_version('~> 1.0')`, from the shell: `ruby $GFM2PDF_HOME/lib/pandoc.rb version '~> 1.0'`.
-Requirements use the [RubyGems syntax](https://guides.rubygems.org/patterns/#declaring-dependencies): `~> 1.0` means
-`>= 1.0` and `< 2.0`, and `>= 1.1, < 3` is a range. A version `X.Y.Z.pre` is lower than `X.Y.Z`.
+In Ruby: `Gfm2Pdf.check_version('~> 2.0')`, from the shell: `ruby $GFM2PDF_HOME/lib/pandoc.rb version '~> 2.0'`.
+Requirements use the [RubyGems syntax](https://guides.rubygems.org/patterns/#declaring-dependencies): `~> 2.0` means
+`>= 2.0` and `< 3.0`, and `>= 1.1, < 3` is a range. A version `X.Y.Z.pre` is lower than `X.Y.Z`.
 `pandoc.mak` defines `GFM2PDF_VERSION`: the version of the toolchain.
 
 ## Contents
@@ -397,7 +434,7 @@ Requirements use the [RubyGems syntax](https://guides.rubygems.org/patterns/#dec
 | `typst/` | PDF with Typst: template (`report.typ`), admonition boxes, table widths, syntaxes of code block languages that Typst does not know (`syntaxes/`) |
 | `latex/` | PDF with LuaLaTeX: LaTeX header and last page, table widths, line breaks in inline code |
 | `html/` | HTML: style of admonition boxes |
-| `lib/` | `pandoc.rb`: conversions, `drawio.rb`: export of draw.io diagrams |
+| `lib/` | `pandoc.rb`: conversions, themes (`Gfm2Pdf`), `drawio.rb`: export of draw.io diagrams (`Gfm2Pdf::Drawio`) |
 | `test/` | tests and their fixtures |
 | `rakelib/` | `rake` tasks: release |
 | `.github/workflows/` | GitHub Actions: release |

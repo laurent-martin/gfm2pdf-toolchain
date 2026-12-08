@@ -1,11 +1,35 @@
 # Changelog
 
-## 1.1.0.pre
+## 2.0.0.pre
 
 Released: [Place date of release here]
 
+### Breaking changes
+
+- Themes: `GFM2PDF_THEME` (env var, `make` variable) and the argument `theme:` of `lib/pandoc.rb` are a theme name, the
+  name of a folder searched in the theme path: env var or `make` variable `GFM2PDF_THEME_PATH`, folders separated by
+  `:`, default: the current directory. A path is an error. A `Makefile` with a theme next to it does not change
+  (`GFM2PDF_THEME ?= pdf_theme`). Migration:
+  - `Makefile`: `GFM2PDF_THEME ?= doc/pdf_theme` becomes `GFM2PDF_THEME_PATH ?= doc` and `GFM2PDF_THEME ?= pdf_theme`;
+  - Ruby: `theme: Pathname.new('doc/pdf_theme')` becomes `Gfm2Pdf.theme_path = ['doc']` and `theme: 'pdf_theme'`.
+- draw.io: the functions `tab_names`, `export_tab`, `list_images` and `drawio_path` of `lib/drawio.rb` are replaced by
+  the module `Gfm2Pdf::Drawio`, which raises errors instead of exiting. Migration: `tab_names(file)` becomes
+  `Gfm2Pdf::Drawio.tabs(file)`, `export_tab(file, image, *options)` becomes
+  `Gfm2Pdf::Drawio.export(file, image, options, force: true)`, `drawio_path` becomes `Gfm2Pdf::Drawio.executable`.
+  `drawio.rb list` and `drawio.rb export` (`drawio.mak`) do not change.
+
 ### New
 
+- Command `themes` of `pandoc.rb`, `Gfm2Pdf.themes`: the themes found in the theme path, with their folder, files and
+  outputs (`latex`, `typst`, `html`).
+- Ruby API, for tools that use the toolchain without `make` (README.md, section Ruby API):
+  - `Gfm2Pdf.markdown_to_pdf` and `Gfm2Pdf.markdown_to_html` return a summary: output, engine (PDF), theme, mode,
+    duration;
+  - `Gfm2Pdf.uptodate?(md, output, theme:)`: same rule as `make`;
+  - `Gfm2Pdf.theme_path=`, `Gfm2Pdf.mmdc=` (Mermaid CLI command) and `Gfm2Pdf.log=` (a `Logger`): settings without env
+    vars;
+  - `Gfm2Pdf::Drawio`: `tabs`, `images`, `export` (`false` if the image is up to date), `executable=`.
+- Env var `GFM2PDF_DRAWIO`: draw.io desktop executable.
 - Figures: a warning when the numbers of the captions are not 1, 2, 3... in the order of the document (gap,
   duplicate, wrong order), e.g. after a figure is added.
 - Figures: a mention `Figure <number>` in the text is a link to the figure, with a warning if no figure has this
