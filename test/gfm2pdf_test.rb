@@ -343,6 +343,27 @@ class Gfm2PdfTest < Minitest::Test
     end
   end
 
+  # A folder named like the theme without theme file is skipped, by #theme_folder and #themes alike
+  def test_theme_folder_skips_folder_without_theme_file
+    with_theme_folders('b' => %w[x]) do |dir|
+      (dir / 'a/x').mkpath
+      (dir / 'a/x/notes.txt').write("not a theme\n")
+      (dir / 'a/y').mkpath
+      assert(Gfm2Pdf.theme?(dir / 'b/x'))
+      refute(Gfm2Pdf.theme?(dir / 'a/x'))
+      with_theme_path(dir / 'a', dir / 'b') do
+        assert_equal(dir / 'b/x', Gfm2Pdf.theme_folder('x'))
+        assert_equal([dir / 'b/x'], Gfm2Pdf.themes.map { |theme| theme['folder'] })
+        error = assert_raises(ArgumentError) { Gfm2Pdf.theme_folder('y') }
+        assert_equal(
+          "Theme not found: y (#{dir / 'a/y'} has none of latex.yaml, typst.yaml, html.yaml, cover.tex, cover.typ), " \
+          "searched in: #{dir / 'a'}#{File::PATH_SEPARATOR}#{dir / 'b'}, set GFM2PDF_THEME_PATH to the folders of the themes",
+          error.message
+        )
+      end
+    end
+  end
+
   def test_theme_path_refused
     with_theme_path(FIXTURES) do
       ['fixtures/theme', (FIXTURES / 'theme').to_s, FIXTURES / 'theme', '.', '..'].each do |theme|

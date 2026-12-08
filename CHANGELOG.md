@@ -44,7 +44,8 @@ Released: [Place date of release here]
   - `Gfm2Pdf.uptodate?(md, output, theme:)`: same rule as `make`;
   - `Gfm2Pdf.theme_path=`, `Gfm2Pdf.mmdc=` (Mermaid CLI command) and `Gfm2Pdf.log=` (a `Logger`): settings without env
     vars;
-  - `Gfm2Pdf::Drawio`: `tabs`, `images`, `export` (`false` if the image is up to date), `executable=`.
+  - `Gfm2Pdf::Drawio`: `tabs`, `images`, `export` (`false` if the image is up to date), `uptodate?(file, image)`,
+    `executable=`.
 - Env var `GFM2PDF_DRAWIO`: draw.io desktop executable.
 - Figures: a warning when the numbers of the captions are not 1, 2, 3... in the order of the document (gap,
   duplicate, wrong order), e.g. after a figure is added.
@@ -77,6 +78,12 @@ Released: [Place date of release here]
 
 ### Fixed
 
+- draw.io: an image that draw.io desktop does not write is an error with the output of draw.io, e.g. for an empty
+  tab draw.io exits 0 with `Error: Export failed`: the image is removed before the export, so an older one is not
+  taken for the new one.
+- Themes: a folder named like the theme with none of the files of a theme is skipped, by `GFM2PDF_THEME` (and
+  `Gfm2Pdf.theme_folder`) as by `gfm2pdf themes`: the next folder of the theme path with this theme wins. If there is
+  none, the error lists the folders skipped.
 - PDF: remote images (`![alt](https://...)`) are downloaded, Typst has no network access.
 - PDF with LaTeX: characters missing in the main fonts and in the emoji font, e.g. `●`, are shown with DejaVu Sans,
   or DejaVu Sans Mono in code (TeX Live), instead of being dropped.

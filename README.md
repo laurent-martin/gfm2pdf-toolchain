@@ -205,8 +205,9 @@ Images in `cover.tex` and `cover.typ` are relative to the folder of the theme.
 
 A theme has a name: the name of its folder. The folders of the themes are in the theme path, the env var or `make`
 variable `GFM2PDF_THEME_PATH`: folders separated by `:` (`;` on Windows), relative ones to the current directory
-(with `make`: the folder of the `Makefile`). Default: the current directory. The first folder with a folder named like
-the theme wins. A folder of the path that does not exist is ignored.
+(with `make`: the folder of the `Makefile`). Default: the current directory. The first folder with a theme of this name
+wins: a folder named like the theme with none of the files above is skipped. A folder of the path that does not exist
+is ignored.
 
 Select the theme by name with the env var or `make` variable `GFM2PDF_THEME`. A path, or a name not found, is an error
 that lists the folders searched. In a `Makefile`, set both before including `pandoc.mak`, so that the files of the
@@ -413,6 +414,7 @@ and `rexml` (dependencies of the gem, bundled with Ruby).
 | `Gfm2Pdf.check_version(requirement)` | see [Versions](#versions) |
 | `Gfm2Pdf::Drawio.tabs(file)`, `.images(file, formats)` | tab names, images of the tabs (`Pathname`) |
 | `Gfm2Pdf::Drawio.export(file, image, options, force: false)` | export a tab, `false` if the image is up to date |
+| `Gfm2Pdf::Drawio.uptodate?(file, image)` | the image exists and is not older than the draw.io file |
 
 Arguments not given come from the env vars: `GFM2PDF_ENGINE`, `GFM2PDF_THEME`, `GFM2PDF_MODE`. Settings with a writer,
 default from an env var: `Gfm2Pdf.theme_path=` (`GFM2PDF_THEME_PATH`), `Gfm2Pdf.mmdc=` (`GFM2PDF_MMDC`),

@@ -93,6 +93,36 @@ class DrawioTest < Minitest::Test
     end
   end
 
+  # draw.io desktop exits 0 without writing the image, e.g. "Error: Export failed" on an empty tab
+  def test_export_not_written
+    with_fixtures do |dir|
+      script = dir / 'fake-drawio'
+      script.write("#!/bin/sh\necho 'Error: Export failed'\n")
+      script.chmod(0o755)
+      Gfm2Pdf::Drawio.executable = script.to_s
+      svg = dir / 'flow.svg'
+      svg.write('<svg>stale</svg>')
+      error = assert_raises(RuntimeError) { Gfm2Pdf::Drawio.export(dir / 'diagrams.drawio', svg, force: true) }
+      assert_equal("draw.io did not write #{svg}: Error: Export failed", error.message)
+      refute(svg.exist?, 'stale image removed')
+    ensure
+      Gfm2Pdf::Drawio.executable = nil
+    end
+  end
+
+  def test_uptodate
+    with_fixtures do |dir|
+      drawio = dir / 'diagrams.drawio'
+      svg = dir / 'flow.svg'
+      refute(Gfm2Pdf::Drawio.uptodate?(drawio, svg), 'no image')
+      svg.write('<svg/>')
+      File.utime(Time.now - 60, Time.now - 60, drawio)
+      assert(Gfm2Pdf::Drawio.uptodate?(drawio.to_s, svg.to_s))
+      File.utime(Time.now - 120, Time.now - 120, svg)
+      refute(Gfm2Pdf::Drawio.uptodate?(drawio, svg), 'image older')
+    end
+  end
+
   def test_executable
     with_fake_drawio do |dir, script|
       with_env('GFM2PDF_DRAWIO' => script.to_s) do

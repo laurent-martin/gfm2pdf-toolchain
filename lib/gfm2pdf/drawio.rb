@@ -53,15 +53,23 @@ module Gfm2Pdf
       Array(formats).flat_map { |format| names.map { |name| folder + "#{name}.#{format}" } }
     end
 
+    # @param file  [String, Pathname] draw.io file
+    # @param image [String, Pathname] Image of a tab
+    # @return [Boolean] true if the image exists and is not older than the draw.io file
+    def uptodate?(file, image)
+      image = Pathname.new(image)
+      image.exist? && image.mtime >= File.mtime(file)
+    end
+
     # Export the tab named like the image, in the format of its extension. A PDF is cropped to the diagram, the
     # warning link of draw.io is removed from an SVG.
     # @param file    [String, Pathname] draw.io file
     # @param image   [String, Pathname] Image, e.g. `images/topology.svg` for tab `topology`
     # @param options [Array<String>]    Options of the draw.io CLI
     # @param force   [Boolean]          Export even if the image is up to date
-    # @return [Boolean] true if exported, false if the image is up to date: not older than the draw.io file
+    # @return [Boolean] true if exported, false if the image is up to date, see #uptodate?
     # @raise [ArgumentError] if the draw.io file has no such tab
-    # @raise [RuntimeError] if draw.io desktop is not found or fails
+    # @raise [RuntimeError] if draw.io desktop is not found, fails, or does not write the image
     def export(file, image, options = DEFAULT_OPTIONS, force: false)
       file = Pathname.new(file)
       image = Pathname.new(image)
@@ -69,11 +77,13 @@ module Gfm2Pdf
       # Page indexes are 0-based (an index out of range silently selects the last page)
       index = tabs(file).index(tab)
       raise ArgumentError, "tab not found: #{tab} in #{file}" if index.nil?
-      return false if !force && image.exist? && image.mtime >= file.mtime
+      return false if !force && uptodate?(file, image)
       drawio = executable
       raise 'draw.io desktop not found: install it, or set GFM2PDF_DRAWIO' if drawio.nil?
       # A PDF has a page size, an image has the size of the diagram
       options += ['--crop'] if image.extname.eql?('.pdf')
+      # Removed first: draw.io may exit 0 without writing the image, e.g. "Error: Export failed" on an empty tab
+      image.delete if image.exist?
       command = [drawio, '--export', '--page-index', index.to_s, *options, '--output', image.to_s, file.to_s]
       begin
         out, status = Open3.capture2e(*command.map(&:to_s))
@@ -81,6 +91,7 @@ module Gfm2Pdf
         raise "draw.io desktop not found: #{drawio}: #{e.message}, install it, or set GFM2PDF_DRAWIO"
       end
       raise "#{command.join(' ')}: failed: #{out.strip}" unless status.success?
+      raise "draw.io did not write #{image}: #{out.strip}" unless image.exist?
       image.write(image.read.sub(SVG_TEXT_WARNING, '')) if image.extname.eql?('.svg')
       true
     end

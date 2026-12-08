@@ -158,7 +158,8 @@ module Gfm2Pdf
   end
 
   # Theme folder: cover, fonts, any pandoc option, see README.md
-  # @param theme [String, nil] Theme name: name of a folder searched in #theme_path, the first one found
+  # @param theme [String, nil] Theme name: name of a folder searched in #theme_path, the first one that is a theme
+  #   (#theme?), as #themes
   # @return [Pathname, nil] Absolute path, nil if no theme
   # @raise [ArgumentError] if the theme is a path, or is not found
   def theme_folder(theme)
@@ -168,9 +169,18 @@ module Gfm2Pdf
     searched = "searched in: #{path.join(File::PATH_SEPARATOR)}, set GFM2PDF_THEME_PATH to the folders of the themes"
     is_path = [File::SEPARATOR, File::ALT_SEPARATOR].compact.any? { |separator| name.include?(separator) } || %w[. ..].include?(name)
     raise ArgumentError, "Theme: a name is expected, not a path: #{name}, #{searched}" if is_path
-    folder = path.map { |dir| dir / name }.find(&:directory?)
-    raise ArgumentError, "Theme not found: #{name}, #{searched}" if folder.nil?
-    folder
+    candidates = path.map { |dir| dir / name }.select(&:directory?)
+    folder = candidates.find { |candidate| theme?(candidate) }
+    return folder unless folder.nil?
+    # Folders named like the theme, without theme file
+    skipped = " (#{candidates.join(', ')} #{candidates.one? ? 'has' : 'have'} none of #{THEME_FILES.join(', ')})" unless candidates.empty?
+    raise ArgumentError, "Theme not found: #{name}#{skipped}, #{searched}"
+  end
+
+  # @param folder [String, Pathname] Folder
+  # @return [Boolean] true if the folder is a theme: it has at least one of THEME_FILES
+  def theme?(folder)
+    THEME_FILES.any? { |file| (Pathname.new(folder) / file).file? }
   end
 
   # Files of a theme by output (PDF engine or HTML), see README.md: a theme has at least one of them
@@ -178,8 +188,8 @@ module Gfm2Pdf
   # Files of a theme, in the order listed by #themes
   THEME_FILES = %w[latex.yaml typst.yaml html.yaml cover.tex cover.typ].freeze
 
-  # Themes found in folders: a theme is a folder with at least one of THEME_FILES. A name in several folders: the first
-  # one, as #theme_folder. Folders that do not exist are ignored.
+  # Themes found in folders: a theme is a folder with at least one of THEME_FILES (#theme?). A name in several folders:
+  # the first one that is a theme, as #theme_folder. Folders that do not exist are ignored.
   # @param path [Array<Pathname>] Folders searched, see #theme_path
   # @return [Array<Hash>] By name, keys: `name` [String], `folder` [Pathname] (absolute), `files` [Array<String>]
   #   (THEME_FILES present), `outputs` [Array<String>] (`latex`, `typst`, `html`, with a file of the theme)
@@ -189,9 +199,8 @@ module Gfm2Pdf
     path.map { |dir| Pathname.new(dir).expand_path }.select(&:directory?).each do |dir|
       dir.children.select(&:directory?).sort.each do |folder|
         name = folder.basename.to_s
-        next if name.start_with?('.') || !seen.add?(name)
+        next if name.start_with?('.') || !theme?(folder) || !seen.add?(name)
         files = THEME_FILES.select { |file| (folder / file).file? }
-        next if files.empty?
         found << {'name' => name, 'folder' => folder, 'files' => files, 'outputs' => THEME_OUTPUT_FILES.select { |_, list| list.intersect?(files) }.keys}
       end
     end
