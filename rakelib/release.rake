@@ -64,7 +64,7 @@ namespace :release do
   # @param current [String] Version in development, with `.pre`
   # @param release [String] Release version
   def update_changelog_for_release(current, release)
-    content = CHANGELOG_FILE.read
+    content = Gfm2Pdf.read_text(CHANGELOG_FILE)
     section = changelog_section(content, current)
     raise "Missing `#{DATE_PLACE_HOLDER}` in section #{current} of #{CHANGELOG_FILE}" unless section.include?(DATE_PLACE_HOLDER)
     released = section
@@ -78,14 +78,14 @@ namespace :release do
   # @param next_dev [String] Next version, with `.pre`
   def add_next_changelog_section(next_dev)
     section = "## #{next_dev}\n\n#{DATE_PLACE_HOLDER}\n\n### New\n\n### Changed\n\n### Fixed\n\n"
-    CHANGELOG_FILE.write(CHANGELOG_FILE.read.sub(/^## /) { "#{section}## " })
+    CHANGELOG_FILE.write(Gfm2Pdf.read_text(CHANGELOG_FILE).sub(/^## /) { "#{section}## " })
   end
 
   # @param version [String] Version
   # @return [String] Release notes: section of the version in CHANGELOG.md without its heading and date, subsections at
   #   level 2
   def release_notes(version)
-    changelog_section(CHANGELOG_FILE.read, version).sub(/\A## .+\n+(Released: .+\n+)?/, '').strip.gsub(/^### /, '## ')
+    changelog_section(Gfm2Pdf.read_text(CHANGELOG_FILE), version).sub(/\A## .+\n+(Released: .+\n+)?/, '').strip.gsub(/^### /, '## ')
   end
 
   # @param version [String] Version
@@ -130,7 +130,7 @@ namespace :release do
     Dir.mktmpdir('release') do |tmp|
       notes = Pathname.new(tmp) / 'release_notes.md'
       notes.write(release_notes(version))
-      Gfm2Pdf.log.info { "Release notes:\n#{notes.read}" }
+      Gfm2Pdf.log.info { "Release notes:\n#{Gfm2Pdf.read_text(notes)}" }
       drun('git', 'push', 'origin', 'main', tag)
       drun('gh', 'release', 'create', tag, *files, '--verify-tag', '--title', "gfm2pdf-toolchain #{tag}", '--notes-file', notes)
     end
