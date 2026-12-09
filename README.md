@@ -462,7 +462,7 @@ Requirements use the [RubyGems syntax](https://guides.rubygems.org/patterns/#dec
 | top folder | `pandoc.mak`, `drawio.mak`: `make` rules, `VERSION`, `gfm2pdf.gemspec`: the gem, `Gemfile`: gems of development |
 | `test/` | tests and their fixtures |
 | `rakelib/` | `rake` tasks: release, gem |
-| `.github/workflows/` | GitHub Actions: release |
+| `.github/` | `workflows/`: GitHub Actions: release, its actions are pinned by commit SHA; `dependabot.yml`: monthly pull request that updates them |
 
 ## Tests
 

@@ -23,6 +23,8 @@ on:
 # Permissions are given per job
 permissions: {}
 
+# Actions are pinned by commit SHA (a tag can be moved), the version is in the comment: update both together
+
 env:
   # Versions used by the tests of the release, from their GitHub releases: the packages of Ubuntu are too old
   PANDOC_VERSION: "3.12.1"
@@ -39,12 +41,12 @@ jobs:
       version: ${{ steps.version.outputs.version }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
       - name: Set up Ruby
-        uses: ruby/setup-ruby@v1
+        uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
         with:
           ruby-version: "4.0"
 
@@ -94,15 +96,15 @@ jobs:
       id-token: write
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Ruby
-        uses: ruby/setup-ruby@v1
+        uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
         with:
           ruby-version: "4.0"
 
       - name: Configure RubyGems credentials
-        uses: rubygems/configure-rubygems-credentials@v2.2.0
+        uses: rubygems/configure-rubygems-credentials@c6ca7f4bac0e29c9bde8eeae0a0a986b27efa05f # v2.2.0
         with:
           # First publication of the gem only (pending trusted publisher): ID of the rubygems.org account that will own
           # the gem, in the repository variable. Empty afterwards.

@@ -1,0 +1,12 @@
+# Updates of the actions pinned by commit SHA in the workflows: one pull request per month, which changes the SHA and
+# the version in the comment together
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns:
+          - "*"
