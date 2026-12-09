@@ -1,8 +1,8 @@
 # Changelog
 
-## 1.1.0.pre
+## 1.1.0
 
-Released: [Place date of release here]
+Released: 2026-12-09
 
 ### New
 
