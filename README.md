@@ -105,7 +105,7 @@ The env var or `make` variable `GFM2PDF_MODE` selects what `pdf`, `html` and `ma
 | Mode | Generation | Use |
 | --- | --- | --- |
 | `build` (default) | Generate the documents, warnings are displayed. | |
-| `check` | A warning is an error: of `pandoc`, of the filters (e.g. figure numbers), or of the PDF engine (e.g. missing character, unknown font). Internal links must match a heading on GitHub too (`check-anchors`). A document that fails has no output, not even an older one. | CI |
+| `check` | A warning is an error: of `pandoc`, of the filters (e.g. figure numbers), or of the PDF engine (e.g. missing character, unknown font). Internal links must match a heading on GitHub too (`check-anchors`). A document that fails has no output, not even an older one. With LaTeX, the warning of `pandoc` for an SVG image when `rsvg-convert` is not installed is not an error: `inkscape` converts the image. | CI |
 | `fix` | Fix the Markdown files where possible (`renumber-figures`), then generate the documents. What cannot be fixed stays a warning. Review the changes with `git diff`. | locally, not in CI: the fixes would not be committed |
 
 ```shell

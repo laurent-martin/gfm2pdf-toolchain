@@ -39,7 +39,8 @@ Released: [Place date of release here]
   it `Listing 2`.
 - Env var or `make` variable `GFM2PDF_MODE`: `build` (default), `check` (a warning is an error, internal links are
   checked, no output on failure: for CI) or `fix` (renumber the figures of the Markdown files, then build). With
-  `make`, `check` and `fix` also generate the documents that are up to date.
+  `make`, `check` and `fix` also generate the documents that are up to date. With LaTeX, the warning of `pandoc` for
+  an SVG image when `rsvg-convert` is not installed is not an error in mode `check`: `inkscape` converts the image.
 - Mermaid diagrams (fenced code block `mermaid`, shown as diagrams by GitHub) in PDF (LaTeX and Typst) and HTML: they are
   rendered with Mermaid CLI (`mmdc`, or env var `GFM2PDF_MMDC`) as vector PDF or SVG images. A manual caption
   `Figure <number>` after a diagram is a figure caption, also for `renumber-figures`. If `mmdc` has no browser (Homebrew
@@ -81,6 +82,10 @@ Kept for compatibility with 1.0, to be removed in a next major version:
 - PDF: remote images (`![alt](https://...)`) are downloaded, Typst has no network access.
 - PDF with LaTeX: characters missing in the main fonts and in the emoji font, e.g. `●`, are shown with DejaVu Sans,
   or DejaVu Sans Mono in code (TeX Live), instead of being dropped.
+- A Markdown file with non-ASCII characters is converted when the locale is not UTF-8 (`LANG` not set, `LC_ALL=C`:
+  cron, containers), instead of the error `invalid byte sequence in US-ASCII`: Markdown files, their options and the
+  output of the tools are read as UTF-8, whatever the locale. A Markdown file that is not UTF-8 is an error that
+  tells it.
 
 ## 1.0.0
 

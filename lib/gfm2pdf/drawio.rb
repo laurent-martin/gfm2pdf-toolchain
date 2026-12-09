@@ -41,7 +41,7 @@ module Gfm2Pdf
     # @param file [String, Pathname] draw.io file
     # @return [Array<String>] Names of its tabs, in order
     def tabs(file)
-      REXML::Document.new(File.read(file)).get_elements('//diagram').map { |diagram| diagram.attributes['name'] }
+      REXML::Document.new(File.read(file, encoding: Encoding::UTF_8)).get_elements('//diagram').map { |diagram| diagram.attributes['name'] }
     end
 
     # @param file    [String, Pathname]        draw.io file
@@ -90,9 +90,11 @@ module Gfm2Pdf
       rescue SystemCallError => e
         raise "draw.io desktop not found: #{drawio}: #{e.message}, install it, or set GFM2PDF_DRAWIO"
       end
+      # draw.io files, SVG images and the output of draw.io are UTF-8, whatever the locale
+      out = out.force_encoding(Encoding::UTF_8).scrub
       raise "#{command.join(' ')}: failed: #{out.strip}" unless status.success?
       raise "draw.io did not write #{image}: #{out.strip}" unless image.exist?
-      image.write(image.read.sub(SVG_TEXT_WARNING, '')) if image.extname.eql?('.svg')
+      image.write(image.read(encoding: Encoding::UTF_8).sub(SVG_TEXT_WARNING, '')) if image.extname.eql?('.svg')
       true
     end
   end

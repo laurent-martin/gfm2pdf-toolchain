@@ -61,8 +61,44 @@ module Gfm2Pdf
       return
     end
     out, err, status = Open3.capture3(env, *cmd)
-    raise "#{cmd.first}: #{err.strip}" unless status.success?
-    out
+    raise "#{cmd.first}: #{utf8(err).strip}" unless status.success?
+    utf8(out)
+  end
+
+  # Text files (Markdown, options) are UTF-8, whatever the locale: without a UTF-8 locale (`LANG` not set, `LC_ALL=C`:
+  # cron, containers), Ruby reads a file as US-ASCII, and fails on the first non-ASCII character
+  # @param path [String, Pathname] Text file
+  # @return [String] Content, as UTF-8
+  # @raise [RuntimeError] if the file is not UTF-8
+  def read_text(path)
+    text = File.read(path, encoding: Encoding::UTF_8)
+    raise "#{path}: not a UTF-8 file" unless text.valid_encoding?
+    text
+  end
+
+  # Execute a command (not in a shell) whose warnings are errors (mode check): for a command without an option for it,
+  # or with warnings that are not errors. Its standard error is displayed at the end.
+  # @param cmd     [Array]       Command and arguments
+  # @param warning [Regexp]      A line of warning in its standard error
+  # @param ignore  [Regexp, nil] Warnings that are not errors
+  # @raise [RuntimeError] if the command fails, or warns
+  def run_strict(*cmd, warning:, ignore: nil)
+    cmd = cmd.map(&:to_s)
+    log.info { "Executing: #{cmd.join(' ')}" }
+    _out, err, status = Open3.capture3(*cmd)
+    err = utf8(err)
+    $stderr.write(err)
+    raise "#{cmd.first}: failed" unless status.success?
+    warnings = err.lines.grep(warning)
+    warnings = warnings.grep_v(ignore) if ignore
+    raise "#{cmd.first}: failing because there were warnings" unless warnings.empty?
+  end
+
+  # The output of the tools is UTF-8, whatever the locale, see #read_text
+  # @param text [String] Output of a command
+  # @return [String] The same as UTF-8, invalid bytes replaced
+  def utf8(text)
+    text.dup.force_encoding(Encoding::UTF_8).scrub
   end
 
   # Files the generated documents depend on, e.g. for `make`
@@ -219,7 +255,7 @@ module Gfm2Pdf
   def comment_options(md)
     fence = nil
     lines = nil
-    File.foreach(md).with_index(1) do |line, number|
+    read_text(md).each_line.with_index(1) do |line, number|
       text = line.strip
       if lines
         return lines.join if text.eql?('-->')
@@ -250,7 +286,7 @@ module Gfm2Pdf
   # @return [Hash<String,String>] YAML by origin (for messages)
   def document_options(md)
     file = options_file(md)
-    {"#{md} (comment)" => comment_options(md), file.to_s => (file.read if file.exist?)}.compact
+    {"#{md} (comment)" => comment_options(md), file.to_s => (read_text(file) if file.exist?)}.compact
   end
 
   # @param yaml   [String]   Options of a document: map of sections, each with pandoc defaults
@@ -498,6 +534,8 @@ module Gfm2Pdf
 
   # Fonts of TeX Live for symbols missing in the main fonts and in the emoji font, e.g. `●`, by fallback variable of LaTeX
   SYMBOL_FONTS = {'mainfontfallback' => 'DejaVu Sans', 'monofontfallback' => 'DejaVu Sans Mono'}.freeze
+  # Warning of pandoc for an SVG image in a PDF, when `rsvg-convert` is not installed
+  RSVG_WARNING = /^\[WARNING\] Could not convert image .*rsvg-convert/
 
   # Prepare the conversion of a Markdown file, and call the block in its folder (its relative paths are relative to it)
   # @param md       [Pathname] Path to Markdown file
@@ -513,7 +551,7 @@ module Gfm2Pdf
       tmp = Pathname.new(tmp)
       Dir.chdir(md.dirname) do
         source = tmp / md.basename
-        content = convert_img_for_pandoc(md.read)
+        content = convert_img_for_pandoc(read_text(md))
         # HTML references the remote images
         content = download_images(content, tmp / 'images') if output.eql?('pdf')
         # Diagrams of GitHub: vector PDF for the PDF engines, SVG for HTML
@@ -605,7 +643,11 @@ module Gfm2Pdf
     # Fonts of the platform or of TeX Live only: luaotfload fails on a missing fallback font.
     # In order: emoji, then symbols. Before the defaults: the variables of a theme or a document replace them.
     fallbacks = SYMBOL_FONTS.flat_map { |name, font| [emoji_font, font].map { |fallback| "--variable=#{name}:#{fallback}:mode=harf" } }
-    run('pandoc', *fallbacks, *args, *headers.map { |f| "--include-in-header=#{f}" }, "--output=#{pdf}", source)
+    command = ['pandoc', *fallbacks, *args, *headers.map { |f| "--include-in-header=#{f}" }, "--output=#{pdf}", source]
+    return run(*command) unless args.include?('--fail-if-warnings')
+    # Mode check: a warning of pandoc is an error, but the one for an SVG image without `rsvg-convert` (librsvg), that
+    # pandoc tries first: LaTeX package `svg` then converts the image with `inkscape`
+    run_strict(*(command - ['--fail-if-warnings']), warning: /^\[WARNING\]/, ignore: RSVG_WARNING)
   ensure
     # Created by LaTeX package svg
     FileUtils.rm_rf('svg-inkscape')
@@ -636,10 +678,7 @@ module Gfm2Pdf
     command = ['typst', 'compile', '--root', '/', '--creation-timestamp', time.to_i, *inputs.flat_map { |name, value| ['--input', "#{name}=#{value}"] }, typ, pdf]
     return run(*command) unless args.include?('--fail-if-warnings')
     # Mode check: as for pandoc, a warning is an error, Typst has no option for it
-    log.info { "Executing: #{command.join(' ')}" }
-    _out, err, status = Open3.capture3(*command.map(&:to_s))
-    $stderr.write(err)
-    raise "typst: #{status.success? ? 'failing because there were warnings' : 'failed'}" unless status.success? && !err.match?(/^warning:/)
+    run_strict(*command, warning: /^warning:/)
   ensure
     typ.delete if typ&.exist?
   end
@@ -724,7 +763,7 @@ module Gfm2Pdf
     md = Pathname.new(md).expand_path
     ast = Dir.mktmpdir('pandoc') do |tmp|
       source = Pathname.new(tmp) / md.basename
-      source.write(replace_mermaid(convert_img_for_pandoc(md.read)) { |indent, diagram| "#{indent}![#{mermaid_title(diagram)}](mermaid.svg)\n" })
+      source.write(replace_mermaid(convert_img_for_pandoc(read_text(md))) { |indent, diagram| "#{indent}![#{mermaid_title(diagram)}](mermaid.svg)\n" })
       Dir.chdir(md.dirname) { JSON.parse(run('pandoc', "--defaults=#{ROOT / 'common/defaults.yaml'}", '--to=json', source, capture: true)) }
     end
     text = lambda do |node|
@@ -805,7 +844,7 @@ module Gfm2Pdf
   #   renumbered would refer to another figure: the file is not changed
   def renumber_figures(md)
     md = Pathname.new(md)
-    text = md.read
+    text = read_text(md)
     numbers = pandoc_figure_numbers(md)
     free = figure_free_ranges(text)
     matches = text.to_enum(:scan, FIGURE_NUMBER).map { Regexp.last_match }.reject { |m| free.any? { |r| r.cover?(m.begin(0)) } }

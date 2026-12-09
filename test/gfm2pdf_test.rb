@@ -137,7 +137,7 @@ class Gfm2PdfTest < Minitest::Test
     found = []
     after = Gfm2Pdf.replace_mermaid(markdown) { |indent, diagram, _| (found << [indent, diagram]).then { "#{indent}[diagram #{found.length}]\n" } }
     assert_equal([['', DIAGRAM], ['  ', "graph LR\n  A --> B\n"]], found)
-    assert_equal(markdown.sub(/```mermaid\n#{Regexp.escape(DIAGRAM)}```/, '[diagram 1]').sub(/  ~~~mermaid.*?~~~/m, '  [diagram 2]'), after)
+    assert_equal(markdown.sub("```mermaid\n#{DIAGRAM}```", '[diagram 1]').sub(/  ~~~mermaid.*?~~~/m, '  [diagram 2]'), after)
     assert_equal('', Gfm2Pdf.replace_mermaid('') { raise 'no block' })
   end
 
@@ -195,10 +195,11 @@ class Gfm2PdfTest < Minitest::Test
   # No browser for Mermaid CLI: an installed one is used, else the message tells what to do
   def test_render_mermaid_browser
     with_browserless_mmdc do |folder|
-      Gfm2Pdf.define_singleton_method(:find_browser) { '/usr/bin/some-chrome' }
+      browser = '/usr/bin/some-chrome'
+      Gfm2Pdf.define_singleton_method(:find_browser) { browser }
       text = Gfm2Pdf.render_mermaid("```mermaid\ngraph TD\n```\n", folder, 'pdf')
       assert_equal("/usr/bin/some-chrome\n", Pathname.new(text[/\((.*)\)/, 1]).read)
-      Gfm2Pdf.define_singleton_method(:find_browser) { nil }
+      browser = nil
       error = assert_raises(RuntimeError) { Gfm2Pdf.render_mermaid("```mermaid\ngraph LR\n```\n", folder, 'pdf') }
       assert_match(/Could not find chrome-headless-shell.*PUPPETEER_EXECUTABLE_PATH/m, error.message)
     ensure
@@ -675,6 +676,64 @@ class Gfm2PdfTest < Minitest::Test
     end
   end
 
+  # Markdown files, their options and the output of the tools are UTF-8, whatever the locale
+  def test_cli_no_utf8_locale
+    markdown = <<~MARKDOWN
+      <!-- gfm2pdf
+      common:
+        metadata:
+          subtitle: "Été — ●"
+      -->
+      # Été
+
+      ## Café crème
+
+      Un [café](#café-crème) — ●, Figure 2.
+
+      ![x](x.png)
+
+      *Figure 2: Schéma*
+    MARKDOWN
+    with_markdown(markdown) do |md|
+      html = md.sub_ext('.html')
+      _out, err, status = gfm2pdf('html', md.to_s, html.to_s, env: NO_UTF8_LOCALE)
+      assert(status.success?, err)
+      content = Gfm2Pdf.read_text(html)
+      assert_includes(content, 'Été — ●')
+      assert_includes(content, 'Figure 2: Schéma</figcaption>')
+      _out, err, status = gfm2pdf('check-anchors', md.to_s, env: NO_UTF8_LOCALE)
+      assert(status.success?, err)
+      _out, err, status = gfm2pdf('renumber-figures', md.to_s, env: NO_UTF8_LOCALE)
+      assert(status.success?, err)
+      assert_equal(markdown.gsub('Figure 2', 'Figure 1'), Gfm2Pdf.read_text(md))
+    end
+  end
+
+  # Mode check: the warnings of a command are errors, but the ones to ignore
+  def test_run_strict
+    warn_with = ->(*lines) { [RbConfig.ruby, '-e', '$stderr.puts(ARGV)', *lines] }
+    rsvg = '[WARNING] Could not convert image /tmp/media/image.svg: check that rsvg-convert is in path.'
+    other = '[WARNING] Figure 2 (x): expected Figure 1'
+    options = {warning: /^\[WARNING\]/, ignore: Gfm2Pdf::RSVG_WARNING}
+    _out, err = capture_subprocess_io do
+      assert_nil(Gfm2Pdf.run_strict(*warn_with.call('progress', rsvg, '  rsvg-convert: does not exist'), **options))
+      error = assert_raises(RuntimeError) { Gfm2Pdf.run_strict(*warn_with.call(rsvg, other), **options) }
+      assert_equal("#{RbConfig.ruby}: failing because there were warnings", error.message)
+      assert_raises(RuntimeError) { Gfm2Pdf.run_strict(*warn_with.call(rsvg), warning: /^\[WARNING\]/) }
+      error = assert_raises(RuntimeError) { Gfm2Pdf.run_strict(RbConfig.ruby, '-e', 'exit(2)', **options) }
+      assert_equal("#{RbConfig.ruby}: failed", error.message)
+    end
+    assert_includes(err, other)
+  end
+
+  def test_read_text_not_utf8
+    with_markdown('') do |md|
+      md.binwrite("# \xC9t\xE9\n".b)
+      error = assert_raises(RuntimeError) { Gfm2Pdf.markdown_to_html(md: md, html: md.sub_ext('.html')) }
+      assert_equal("#{md}: not a UTF-8 file", error.message)
+    end
+  end
+
   def test_version
     assert_match(/\A\d+\.\d+\.\d+(\.pre)?\z/, Gfm2Pdf::VERSION)
     assert_equal(Gfm2Pdf::VERSION, (ROOT / 'VERSION').read.strip)
@@ -718,7 +777,7 @@ class Gfm2PdfTest < Minitest::Test
 
   # `require 'gfm2pdf'` loads both modules
   def test_require
-    out, err, status = Open3.capture3('ruby', '-I', (ROOT / 'lib').to_s, '-e', "require 'gfm2pdf'; p [Gfm2Pdf::ROOT.to_s, Gfm2Pdf::Drawio.name]")
+    out, err, status = Open3.capture3(RbConfig.ruby, '-I', (ROOT / 'lib').to_s, '-e', "require 'gfm2pdf'; p [Gfm2Pdf::ROOT.to_s, Gfm2Pdf::Drawio.name]")
     assert(status.success?, err)
     assert_equal(%([#{ROOT.to_s.inspect}, "Gfm2Pdf::Drawio"]\n), out)
   end

@@ -23,6 +23,16 @@ class DrawioTest < Minitest::Test
     assert_equal("fixtures/topology.png\nfixtures/flow.png\n", out)
   end
 
+  # draw.io files are UTF-8, whatever the locale
+  def test_list_no_utf8_locale
+    Dir.mktmpdir('test') do |dir|
+      File.write(File.join(dir, 'accents.drawio'), %(<mxfile host="test"><diagram id="tab1" name="schéma"><mxGraphModel/></diagram></mxfile>\n))
+      out, err, status = gfm2pdf('drawio', 'list', 'accents.drawio', 'svg', env: NO_UTF8_LOCALE, chdir: dir)
+      assert(status.success?, err)
+      assert_equal("schéma.svg\n", out)
+    end
+  end
+
   def test_usage
     _out, err, status = drawio
     refute(status.success?)
@@ -38,7 +48,7 @@ class DrawioTest < Minitest::Test
 
   # Loads without lib/gfm2pdf.rb
   def test_standalone
-    out, err, status = Open3.capture3('ruby', '-I', (ROOT / 'lib').to_s, '-e', "require 'gfm2pdf/drawio'; p Gfm2Pdf::Drawio.tabs(ARGV[0]); p defined?(Gfm2Pdf::ROOT)", (FIXTURES / 'diagrams.drawio').to_s)
+    out, err, status = Open3.capture3(RbConfig.ruby, '-I', (ROOT / 'lib').to_s, '-e', "require 'gfm2pdf/drawio'; p Gfm2Pdf::Drawio.tabs(ARGV[0]); p defined?(Gfm2Pdf::ROOT)", (FIXTURES / 'diagrams.drawio').to_s)
     assert(status.success?, err)
     assert_equal(%(["topology", "flow"]\nnil\n), out)
   end

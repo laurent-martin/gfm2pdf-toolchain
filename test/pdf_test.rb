@@ -42,6 +42,39 @@ class PdfTest < Minitest::Test
     check_pdf('typst')
   end
 
+  # Mode check: a warning of pandoc is an error, and there is no PDF. Not the warning for an SVG image without
+  # rsvg-convert (#test_latex, where it is not installed): inkscape converts the image
+  def test_latex_check_warning
+    require_command('lualatex')
+    with_fixtures do |dir|
+      md = dir / 'gap.md'
+      md.write("# Gap\n\n## Figure\n\n![x](image.svg)\n\n*Figure 2: x*\n")
+      pdf = dir / 'out/gap.pdf'
+      capture_subprocess_io { Gfm2Pdf.markdown_to_pdf(md: md, pdf: pdf, engine: 'latex', mode: 'build') }
+      assert_path_exists(pdf)
+      _out, err = capture_subprocess_io do
+        error = assert_raises(RuntimeError) { Gfm2Pdf.markdown_to_pdf(md: md, pdf: pdf, engine: 'latex', mode: 'check') }
+        assert_equal('pandoc: failing because there were warnings', error.message)
+      end
+      assert_includes(err, 'expected Figure 1, fix: gfm2pdf renumber-figures')
+      refute_path_exists(pdf)
+    end
+  end
+
+  # Without a UTF-8 locale: mode check reads the output of Typst
+  def test_typst_no_utf8_locale
+    require_command('typst')
+    with_fixtures do |dir|
+      md = dir / 'accents.md'
+      md.write("# Été\n\n## Café crème\n\nUn café — crème brûlée.\n")
+      pdf = dir / 'out/accents.pdf'
+      env = NO_UTF8_LOCALE.merge('GFM2PDF_ENGINE' => 'typst', 'GFM2PDF_MODE' => 'check')
+      _out, err, status = gfm2pdf('pdf', md.to_s, pdf.to_s, env: env, chdir: dir)
+      assert(status.success?, err)
+      assert_includes(pdf_text(pdf), 'Un café — crème brûlée.')
+    end
+  end
+
   # Mode check: a warning of Typst (it has no option for it) is an error, and there is no PDF
   def test_typst_check_warning
     require_command('typst')
@@ -160,7 +193,7 @@ class PdfTest < Minitest::Test
       left, top = pdf_word_position(pdf, 1, 'Theme')
       assert_in_delta(34, left, 2, 'left of the text of the cover')
       assert_in_delta(34, top, 15, 'top of the text of the cover')
-      cover = Open3.capture2('pdftotext', '-f', '1', '-l', '1', pdf.to_s, '-').first
+      cover = Gfm2Pdf.utf8(Open3.capture2('pdftotext', '-f', '1', '-l', '1', pdf.to_s, '-').first)
       ['Theme cover', 'Sample document', 'Sample subtitle', 'Sample Author'].each { |expected| assert_includes(cover, expected) }
       assert_includes(pdf_text(pdf), 'End of document')
     end
@@ -182,7 +215,7 @@ class PdfTest < Minitest::Test
       result = Gfm2Pdf.markdown_to_html(md: dir / 'sample.md', html: html)
       assert_equal({'output' => html, 'theme' => nil, 'mode' => 'build'}, result.except('seconds'))
       assert_kind_of(Float, result['seconds'])
-      content = html.read
+      content = Gfm2Pdf.read_text(html)
       assert_includes(content, '<div class="admonition note">')
       assert_includes(content, 'Hello from the sample')
       # embed-resources: the image is in the HTML

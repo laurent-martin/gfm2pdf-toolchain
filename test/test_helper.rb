@@ -26,13 +26,18 @@ module TestHelper
     'in a list'      => "- item\n\n  ![Alt text](x.png)\n\n  *Figure 1: Manual caption*\n"
   }.freeze
 
+  # Env vars of a command without a UTF-8 locale (cron, containers): Ruby reads files as US-ASCII.
+  # The tests also run without a UTF-8 locale: the outputs of the commands are taken as UTF-8, see Gfm2Pdf.utf8
+  NO_UTF8_LOCALE = {'LC_ALL' => 'C'}.freeze
+
   # Run the command line of the toolchain, as from a clone: `ruby <clone>/exe/gfm2pdf`
   # @param args  [Array<String>]      Arguments
   # @param env   [Hash<String,String>] Env vars to add
   # @param chdir [Pathname]           Folder where it runs
   # @return [Array(String, String, Process::Status)] Standard output, standard error, status
   def gfm2pdf(*args, env: {}, chdir: FIXTURES)
-    Open3.capture3(env, 'ruby', (ROOT / 'exe/gfm2pdf').to_s, *args, chdir: chdir.to_s)
+    out, err, status = Open3.capture3(env, RbConfig.ruby, (ROOT / 'exe/gfm2pdf').to_s, *args, chdir: chdir.to_s)
+    [Gfm2Pdf.utf8(out), Gfm2Pdf.utf8(err), status]
   end
 
   # Convert Markdown with the pandoc defaults of the toolchain
@@ -52,7 +57,7 @@ module TestHelper
       stdin_data: markdown
     )
     assert(status.success?, err)
-    [out, err]
+    [Gfm2Pdf.utf8(out), Gfm2Pdf.utf8(err)]
   end
 
   # Skip the test if the command is not in the PATH
@@ -69,7 +74,7 @@ module TestHelper
     require_command('pdftotext')
     out, status = Open3.capture2('pdftotext', pdf.to_s, '-')
     assert(status.success?)
-    out
+    Gfm2Pdf.utf8(out)
   end
 
   # Number of pages of a PDF file
@@ -114,6 +119,7 @@ module TestHelper
     require_command('pdftotext')
     out, status = Open3.capture2('pdftotext', '-bbox', '-f', page.to_s, '-l', page.to_s, pdf.to_s, '-')
     assert(status.success?)
+    out = Gfm2Pdf.utf8(out)
     position = out[/<word xMin="([\d.]+)" yMin="([\d.]+)"[^>]*>#{Regexp.escape(word)}</, 0]
     assert(position, "#{word} not found on page #{page}: #{out}")
     [Regexp.last_match(1).to_f, Regexp.last_match(2).to_f]
@@ -126,7 +132,7 @@ module TestHelper
     require_command('pdffonts')
     out, status = Open3.capture2('pdffonts', pdf.to_s)
     assert(status.success?)
-    out
+    Gfm2Pdf.utf8(out)
   end
 
   # Call the block with env vars, then restore them

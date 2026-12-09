@@ -14,12 +14,12 @@ class CompatTest < Minitest::Test
   # @param chdir [Pathname] Folder where it runs
   # @return [Array(String, String, Process::Status)] Standard output, standard error, status
   def ruby(code, *args, env: {}, chdir: FIXTURES)
-    Open3.capture3(env, 'ruby', '-e', code, *args.map(&:to_s), chdir: chdir.to_s)
+    Open3.capture3(env, RbConfig.ruby, '-e', code, *args.map(&:to_s), chdir: chdir.to_s)
   end
 
   # Run a deprecated script, as in 1.0: `ruby <clone>/lib/<script>`
   def script(name, *args, env: {}, chdir: FIXTURES)
-    Open3.capture3(env, 'ruby', (ROOT / 'lib' / name).to_s, *args.map(&:to_s), chdir: chdir.to_s)
+    Open3.capture3(env, RbConfig.ruby, (ROOT / 'lib' / name).to_s, *args.map(&:to_s), chdir: chdir.to_s)
   end
 
   # Fake draw.io desktop: writes its arguments to the output file
