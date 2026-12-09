@@ -1,5 +1,6 @@
 # New release: `rake release:run` (see README.md), started manually from the Actions tab. The gem is attached to the
-# GitHub release, an owner publishes it on rubygems.org with `rake gem:push[<version>]` (MFA)
+# GitHub release, then published on rubygems.org by the job `publish`, as a trusted publisher of the gem (OIDC: no API
+# key, no MFA code), see README.md. If that job fails or is skipped: `rake gem:push[<version>]` by an owner (MFA).
 name: Release
 
 on:
@@ -13,10 +14,14 @@ on:
         description: "Next development version (x.y.z). Leave empty to increment the minor version. .pre is appended"
         required: false
         type: string
+      publish_gem:
+        description: "Publish the gem on rubygems.org (trusted publisher, environment rubygems)"
+        required: false
+        type: boolean
+        default: true
 
-permissions:
-  # push the release commits and tag, create the GitHub release
-  contents: write
+# Permissions are given per job
+permissions: {}
 
 env:
   # Versions used by the tests of the release, from their GitHub releases: the packages of Ubuntu are too old
@@ -27,6 +32,11 @@ jobs:
   release:
     name: Create Release
     runs-on: ubuntu-latest
+    permissions:
+      # push the release commits and tag, create the GitHub release
+      contents: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -61,3 +71,46 @@ jobs:
           NEXT_VERSION: ${{ inputs.next_version }}
         run: |
           rake "release:run[${VERSION},${NEXT_VERSION}]"
+
+      - name: Release version
+        id: version
+        # The gem built by release:run, the only one in a new clone: pkg/gfm2pdf-<version>.gem
+        run: |
+          gem=$(ls pkg/gfm2pdf-*.gem)
+          version=${gem#pkg/gfm2pdf-}
+          echo "version=${version%.gem}" >> "$GITHUB_OUTPUT"
+
+  publish:
+    name: Publish gem on rubygems.org
+    needs: release
+    if: ${{ inputs.publish_gem }}
+    runs-on: ubuntu-latest
+    # Same name as in the trusted publisher on rubygems.org. With required reviewers, the job waits for an approval.
+    environment: rubygems
+    permissions:
+      # download the gem of the GitHub release
+      contents: read
+      # OIDC token of GitHub, exchanged for a short-lived API key of rubygems.org
+      id-token: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "4.0"
+
+      - name: Configure RubyGems credentials
+        uses: rubygems/configure-rubygems-credentials@v2.2.0
+        with:
+          # First publication of the gem only (pending trusted publisher): ID of the rubygems.org account that will own
+          # the gem, in the repository variable. Empty afterwards.
+          owner: ${{ vars.RUBYGEMS_OWNER_ID }}
+
+      - name: Publish gem
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          rake "gem:push[${VERSION}]"

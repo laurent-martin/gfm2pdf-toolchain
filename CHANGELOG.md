@@ -9,7 +9,8 @@ Released: [Place date of release here]
 - Gem `gfm2pdf` (`gem install gfm2pdf`, or with Bundler: `gem 'gfm2pdf', '~> 1.1'`): the Ruby library, the command
   `gfm2pdf`, and the files it uses (`pandoc.mak`, `drawio.mak`, `common/`, `html/`, `latex/`, `typst/`). In a
   `Makefile`: `GFM2PDF_HOME ?= $(shell gfm2pdf home)`, a clone in the env var `GFM2PDF_HOME` still works. Built by
-  the release (`rake gem:build`) and attached to the GitHub release, published with `rake gem:push[<version>]`.
+  the release (`rake gem:build`) and attached to the GitHub release, published on rubygems.org by the release
+  workflow (trusted publisher), or with `rake gem:push[<version>]`.
 - Library `lib/gfm2pdf.rb` (`require 'gfm2pdf'`, module `Gfm2Pdf`), which also loads `lib/gfm2pdf/drawio.rb`
   (`require 'gfm2pdf/drawio'`, module `Gfm2Pdf::Drawio`). `lib/pandoc.rb` and `lib/drawio.rb` still work, see
   Deprecated.

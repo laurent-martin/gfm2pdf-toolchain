@@ -186,7 +186,8 @@ namespace :gem do
     Gfm2Pdf.log.info { "Gem: #{build_gem}" }
   end
 
-  # Not part of release:run: rubygems.org asks for the MFA code
+  # Not part of release:run: rubygems.org asks for the MFA code, or for the credentials of a trusted publisher (job
+  # `publish` of the release workflow)
   desc 'Push the gem of a release to rubygems.org: pkg/gfm2pdf-<version>.gem, else the one of the GitHub release, arg: version'
   task :push, [:version] do |_t, args|
     version = args[:version].to_s

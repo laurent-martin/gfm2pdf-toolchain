@@ -499,9 +499,22 @@ A release made without remote is published later with `rake 'release:publish[1.0
 With `DRY_RUN=1`, the `git` and `gh` commands that change something are displayed, not executed: `VERSION` and
 `CHANGELOG.md` are still modified, restore them with `git checkout VERSION CHANGELOG.md`.
 
-The gem is published on [rubygems.org](https://rubygems.org/gems/gfm2pdf) separately, by an owner of the gem, with
-the MFA code: `rake 'gem:push[1.0.0]'` pushes `pkg/gfm2pdf-1.0.0.gem`, or, if missing, the gem of the GitHub release
-(e.g. a release made by the workflow). `rake gem:build` builds the gem of the version in `VERSION` into `pkg/`.
+The gem is published on [rubygems.org](https://rubygems.org/gems/gfm2pdf) by the job `publish` of the workflow, after
+the release, unless **Publish the gem** is unchecked. It needs no API key and no MFA code: the workflow is a
+[trusted publisher](https://guides.rubygems.org/trusted-publishing/) of the gem. Setup, once:
+
+- rubygems.org: a trusted publisher of the gem (gem page, **Trusted publishers**), or, before the first publication,
+  a [pending trusted publisher](https://rubygems.org/profile/oidc/pending_trusted_publishers) for the gem name
+  `gfm2pdf`: repository owner and name, workflow `release.yml`, environment `rubygems`.
+- First publication only: the ID of the rubygems.org account that will own the gem, shown on the page of pending
+  trusted publishers, in the repository variable `RUBYGEMS_OWNER_ID` (GitHub: Settings, Secrets and variables, Actions,
+  Variables). Delete the variable afterwards.
+- Optional, GitHub: Settings, Environments, `rubygems`, **Required reviewers**: the job then waits for an approval
+  before it publishes.
+
+Without the workflow, or if the job fails: an owner of the gem publishes it with the MFA code,
+`rake 'gem:push[1.0.0]'` pushes `pkg/gfm2pdf-1.0.0.gem`, or, if missing, the gem of the GitHub release. `rake gem:build`
+builds the gem of the version in `VERSION` into `pkg/`.
 
 ## License
 
